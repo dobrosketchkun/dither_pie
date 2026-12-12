@@ -126,6 +126,8 @@ class VideoProcessor:
                         _check_process(decoder, decode_errors, 'Decoding')
                         raise ValueError('No frames decoded from video')
                     first_image = Image.frombytes(input_mode, size, first_data)
+                    if isinstance(ditherer, ImageDitherer):
+                        ditherer.frame_index = 0
                     first = _process_frame_image(first_image, ditherer, method, max_size,
                                                  final_resize_multiplier, neural, snapper_plan)
                     output_size = first.size
@@ -159,10 +161,12 @@ class VideoProcessor:
                         del first, first_image, first_data
                         for batch in _frame_batches(decoder.stdout, frame_bytes, limit):
                             if pool is not None:
-                                results = pool.map(_process_stream_frame, batch)
+                                results = pool.map(_process_stream_frame, enumerate(batch, processed))
                             else:
                                 results = []
-                                for data in batch:
+                                for index, data in enumerate(batch, processed):
+                                    if isinstance(ditherer, ImageDitherer):
+                                        ditherer.frame_index = index
                                     frame = Image.frombytes(input_mode, size, data)
                                     result = _process_frame_image(frame, ditherer, method, max_size,
                                                                   final_resize_multiplier, neural, snapper_plan)
@@ -313,6 +317,10 @@ def _init_frame_worker(size, output_size, ditherer, method, max_size, multiplier
 
 def _process_stream_frame(data):
     size, output_size, ditherer, method, max_size, multiplier, snapper_plan, input_mode = _FRAME_SETTINGS
+    if isinstance(data, tuple):
+        index, data = data
+        if isinstance(ditherer, ImageDitherer):
+            ditherer.frame_index = index
     image = Image.frombytes(input_mode, size, data)
     result = _process_frame_image(image, ditherer, method, max_size, multiplier, snapper_plan=snapper_plan)
     if result.size != output_size:

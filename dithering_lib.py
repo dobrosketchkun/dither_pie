@@ -89,6 +89,19 @@ class DitherMode(Enum):
     HYBRID = "hybrid"
     HALFTONE = "halftone"
     OSTROMOUKHOV = "ostromoukhov"
+    COLOR_MATCH = "color_match"
+    YLILUOMA = "yliluoma"
+    KNOLL = "knoll"
+    VOID_CLUSTER = "void_cluster"
+    DOT_DIFFUSION = "dot_diffusion"
+    CLUSTERED = "clustered"
+    STRUCTURE = "structure"
+    TEMPORAL = "temporal"
+
+
+EXTRA_MODES = {DitherMode.COLOR_MATCH, DitherMode.YLILUOMA, DitherMode.KNOLL,
+               DitherMode.VOID_CLUSTER, DitherMode.DOT_DIFFUSION, DitherMode.CLUSTERED,
+               DitherMode.STRUCTURE, DitherMode.TEMPORAL}
 
 
 class PixelizeMethod(Enum):
@@ -2119,6 +2132,9 @@ class ImageDitherer:
     @staticmethod
     def get_mode_parameters(mode: DitherMode) -> Optional[Dict[str, Any]]:
         """Get parameter metadata for a specific dithering mode."""
+        if mode in EXTRA_MODES:
+            from experimental_modes import Strategy
+            return Strategy.schema(mode.value)
         strategy_map = {
             DitherMode.BAYER: BayerDitherStrategy,
             DitherMode.HALFTONE: HalftoneDitherStrategy,
@@ -2144,6 +2160,9 @@ class ImageDitherer:
     def _get_dither_strategy(self, mode: DitherMode) -> BaseDitherStrategy:
         """Create the appropriate dithering strategy for the given mode."""
         # Map of modes to strategy classes
+        if mode in EXTRA_MODES:
+            from experimental_modes import Strategy
+            return Strategy(mode.value, self.dither_params, self.use_gamma, getattr(self, 'frame_index', 0))
         strategy_classes = {
             DitherMode.NONE: NoDitherStrategy,
             DitherMode.BAYER: BayerDitherStrategy,

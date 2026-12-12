@@ -37,7 +37,8 @@ class Modal(winchrome.StableTitlebar, ctk.CTkToplevel):
 def gallery_images():
     images = []
     for mode in DitherMode:
-        with Image.open(Path(__file__).parent / 'assets' / 'gallery' / (mode.value + '.png')) as sample:
+        path = Path(__file__).parent / 'assets' / 'gallery' / (mode.value + '.png')
+        with Image.open(path) as sample:
             images.append((mode.value, sample.copy()))
     return images
 

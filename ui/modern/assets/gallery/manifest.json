@@ -52,5 +52,37 @@
   "ostromoukhov": {
     "parameters": {},
     "file": "ostromoukhov.png"
+  },
+  "color_match": {
+    "parameters": {},
+    "file": "color_match.png"
+  },
+  "yliluoma": {
+    "parameters": {},
+    "file": "yliluoma.png"
+  },
+  "knoll": {
+    "parameters": {},
+    "file": "knoll.png"
+  },
+  "void_cluster": {
+    "parameters": {},
+    "file": "void_cluster.png"
+  },
+  "dot_diffusion": {
+    "parameters": {},
+    "file": "dot_diffusion.png"
+  },
+  "clustered": {
+    "parameters": {},
+    "file": "clustered.png"
+  },
+  "structure": {
+    "parameters": {},
+    "file": "structure.png"
+  },
+  "temporal": {
+    "parameters": {},
+    "file": "temporal.png"
   }
 }

@@ -8,6 +8,28 @@ from ui.modern.viewer import Pyramid
 
 
 class ColorToolsTests(unittest.TestCase):
+    def test_batch_safety(self):
+        from ui.modern.batch import plan, process
+        from queue import SimpleQueue
+        from threading import Event
+        from recipes import starters
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/'sample.png'
+            Image.new('RGB', (16,16), 'red').save(p)
+            with self.assertRaises(ValueError):
+                plan([p, p.with_suffix('.bmp')], d, '_out')
+            jobs = plan([p], d, '_out')
+            event = Event()
+            event.set()
+            job = starters()['Game Boy DMG']
+            process(jobs, job, event, SimpleQueue())
+            self.assertFalse(jobs[0][1].exists())
+            event.clear()
+            self.assertFalse(process(jobs, job, event, SimpleQueue())[1])
+            self.assertTrue(jobs[0][1].exists())
+            with self.assertRaises(ValueError):
+                plan([p], d, '_out')
+
     def test_formats(self):
         colors = [(1, 2, 3), (255, 33, 0)]
         with tempfile.TemporaryDirectory() as d:

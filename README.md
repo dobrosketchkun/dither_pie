@@ -21,7 +21,17 @@ A Python application for dithering and pixelizing images and videos, with a desk
 - **Pixel Snapper**: Recover pixel grids in images, videos, and animated GIFs, with automatic/manual sizing and configurable color reduction
 - **Pixelization Editor**: Manually align, sample, and edit a pixel grid
 
-### 13 Dithering Algorithms
+### 21 Dithering Algorithms
+
+Additional experimental modes include color_match (RGB, linear RGB, CIELAB
+or OKLab nearest swatch), yliluoma (a two-color approximation using up to
+six nearby candidates), knoll (16 feedback steps), void_cluster, dot_diffusion,
+clustered, structure (edge-sensitive) and temporal (frame-varying thresholds).
+Temporal strength zero keeps a fixed pattern. Other algorithms retain their
+original color handling.
+
+**Export → Batch images** uses the current recipe to write PNGs with a
+suffix. It checks for name collisions, reports failures and can stop between images.
 - **Bayer** - Ordered dithering with configurable matrix size (2x2, 4x4, 8x8, 16x16)
 - **Error Diffusion** - 8 classic algorithms in one: Floyd-Steinberg, JJN, Stucki, Burkes, Atkinson, Sierra (3 variants)
 - **Ostromoukhov** - Adaptive error diffusion with variable coefficients

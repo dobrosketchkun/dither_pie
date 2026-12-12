@@ -113,7 +113,13 @@ def validate_config(config: Dict[str, Any], config_path: Path, skip_input_check:
                 errors.append(f'Invalid Pixel Snapper settings: {error}')
 
     source = pal['source']
-    if not isinstance(source, str) or not source:
+    if source == 'embedded':
+        colors = pal.get('colors')
+        if not isinstance(colors, list) or not 1 <= len(colors) <= 256 or any(
+                not isinstance(c, list) or len(c) != 3 or
+                any(type(x) is not int or not 0 <= x <= 255 for x in c) for c in colors):
+            errors.append('Expected 1–256 embedded RGB triples')
+    elif not isinstance(source, str) or not source:
         errors.append("'palette.source' must be a nonempty string")
     elif source not in VALID_PALETTE_SOURCES:
         if source.startswith(('file:', 'custom:')):
@@ -126,6 +132,10 @@ def validate_config(config: Dict[str, Any], config_path: Path, skip_input_check:
     if errors:
         raise ConfigValidationError("Configuration validation failed:\n" +
                                     "\n".join(f"  - {error}" for error in errors))
+
+    if 'recipe_version' in config:
+        from recipes import validate_recipe
+        validate_recipe(config)
 
     for name in ('input', 'output'):
         path = Path(config[name])

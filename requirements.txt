@@ -7,4 +7,5 @@ PyWavelets
 requests
 rich
 customtkinter
+tkinterdnd2>=0.7
 opencv-python

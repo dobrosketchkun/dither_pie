@@ -197,6 +197,8 @@ def setup_palette_from_config(palette_config: Dict[str, Any], source_image: Imag
     source = palette_config["source"]
     num_colors = palette_config["num_colors"]
 
+    if source == 'embedded':
+        return [tuple(c) for c in palette_config['colors']], len(palette_config['colors'])
     if source in (PaletteSource.MEDIAN_CUT.value, PaletteSource.KMEANS.value):
         source_rgb, source_alpha = split_alpha(source_image)
         source_mask = None if source_alpha is None else (source_alpha > 0)
@@ -324,24 +326,10 @@ def process_single_image(config: Dict[str, Any]) -> bool:
             # Setup palette (returns palette and actual color count)
             palette, actual_num_colors = setup_palette_from_config(config["palette"], processed_image)
             
-            # Parse dither mode
-            try:
-                dither_mode = DitherMode(dither_mode_str)
-            except ValueError:
-                logger.error(f"Invalid dither mode: {dither_mode_str}")
-                return False
-            
-            # Create ditherer (use actual_num_colors from palette)
-            ditherer = ImageDitherer(
-                num_colors=actual_num_colors,
-                dither_mode=dither_mode,
-                palette=palette,
-                use_gamma=config["palette"]["use_gamma"],
-                dither_params=dither_params
-            )
-            
-            # Apply dithering
-            processed_image = ditherer.apply_dithering(processed_image)
+            from render_engine import DitherRequest
+            request = DitherRequest(dither_mode_str, actual_num_colors, config["palette"]["use_gamma"],
+                                    config["palette"]["source"], tuple(palette), dither_params)
+            processed_image, _ = request.render(processed_image)
             logger.info(f"[green]✓[/] Dithering complete")
         
         # Final resize (optional)

@@ -17,6 +17,7 @@ from ui.preview_jobs import LatestPreviewJob
 from . import theme as T, winchrome
 from .chrome import WindowChrome, RailButton, Logo
 from .operations import Operations
+from .workflow import Workflow
 from .palette_panel import PalettePanel
 from .preferences import Preferences
 from .dialogs import ModeGallery, CommandPalette
@@ -25,7 +26,7 @@ from .widgets import (Btn, Card, IconBtn, Label, RecentFileButton, Segmented, Sl
                       StatusBar, Toggle, make_menu)
 
 
-class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar, ctk.CTk):
+class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar, ctk.CTk):
     def __init__(self):
         self._closing = False
         self._shutdown_requested = False
@@ -76,6 +77,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._create_sidebar()
         self._create_main_area()
         self._create_status_bar()
+        self._enable_drop()
         self.protocol('WM_DELETE_WINDOW', self._on_closing)
         self._update_dither_settings_button_state()
         self.title('Dither Pie')
@@ -198,6 +200,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self.random_frame_button = self._button(body, 'Random video frame', self.load_random_frame)
         self.source_label = Label(body, 'No file loaded', 'small', wraplength=245)
         self.source_label.grid(row=5, column=0, sticky='w', pady=8)
+        self._button(body, 'Processing presets…', self.open_presets)
         self.recent_body = self._card(0, 'Recent files', 'folder')
         self._refresh_recent()
 

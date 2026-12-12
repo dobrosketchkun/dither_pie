@@ -88,6 +88,7 @@ class ConfigManager:
         },
         
         # Recent files (keep last 10)
+        "presets": {},
         "recent_files": []
     }
     

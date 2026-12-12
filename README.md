@@ -121,6 +121,16 @@ python dither_pie.py config.json
 python dither_pie.py config.json input_image.png
 ```
 
+### Presets and files
+
+Drop one image, GIF or video on the viewer. Open **Source → Processing presets**
+to apply a starting look, save the current settings, rename a saved look or
+exchange JSON recipes. Apply a look and edit it in the normal panels.
+Use `python dither_pie.py recipe.json input.png` to reuse it in the CLI.
+Generated palettes adapt to the source. Custom colors travel inside the file.
+For manual edits or Snapper, copy the Pixelized view and paste as a new source
+before saving a recipe.
+
 ### GUI Basic Workflow
 1. In **Source**, open an image, video or animated GIF.
 2. Optionally use **Pixelize** to set the shorter edge, recover a pixel grid or edit a still image.

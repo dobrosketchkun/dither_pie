@@ -114,9 +114,11 @@ class PalettePanel:
         self._request_preview()
 
     def _palette_entries(self):
+        from recipes import EMBEDDED
         saved = self.palette_mgr.list_palette_names()
+        active = [(EMBEDDED, 'custom', self._embedded)] if getattr(self, '_embedded', None) else []
         return ([(name, 'generated', self._generated_palettes.get(name)) for name in GENERATED]
-                + [(name, 'library', colors) for name, _, colors in LIBRARY_PALETTES if name not in saved]
+                + active + [(name, 'library', colors) for name, _, colors in LIBRARY_PALETTES if name not in saved]
                 + [(name, 'custom', self.palette_mgr.get_palette_colors_rgb(name)) for name in saved])
 
     def _selected_palette_colors(self):

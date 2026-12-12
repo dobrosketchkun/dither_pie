@@ -156,6 +156,35 @@ class Operations:
                 self._source_loaded(value, None)
         self._begin_image_job(clipboard.read_image, loaded, 'Pasting image…')
 
+    def _enable_drop(self):
+        import tkinter as tk
+        try:
+            from tkinterdnd2 import TkinterDnD, DND_FILES
+            TkinterDnD.require(self)
+            self.image_viewer.drop_target_register(DND_FILES)
+            self.image_viewer.dnd_bind('<<Drop>>', self._drop_files)
+        except (ImportError, RuntimeError, tk.TclError, OSError) as error:
+            self.set_status(f'File drops unavailable: {error}', 'warn')
+
+    def _drop_files(self, event):
+        import tkinter as tk
+        try:
+            paths = self.tk.splitlist(event.data)
+        except tk.TclError:
+            paths = ()
+        if len(paths) == 1:
+            path = Path(paths[0])
+            ext = path.suffix.lower()
+            if path.is_file():
+                if ext in ('.mp4', '.avi', '.mov', '.mkv', '.webm'):
+                    self.load_video(str(path))
+                    return 'copy'
+                if ext in ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff'):
+                    self.load_image(str(path))
+                    return 'copy'
+        self.set_status('Drop one image, GIF or video on the viewer.', 'warn')
+        return 'refuse_drop'
+
     def load_image(self, path=None):
         if path is None:
             path = filedialog.askopenfilename(parent=self,

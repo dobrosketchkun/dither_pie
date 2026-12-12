@@ -58,6 +58,42 @@ class ModernGUITests(unittest.TestCase):
             self.pump()
         self.pump()
 
+    def test_recipe_roundtrip_gui_cli(self):
+        from recipes import starters
+        from ui.modern.workflow import Presets
+        from processing_config import validate_config
+        from dither_cli import process_single_image
+        app = self.app
+        self.load()
+        dialog = Presets(app)
+        self.assertEqual(len(starters()), 7)
+        dialog.close()
+        app.palette_var.set('Test')
+        app.final_resize_var.set(False)
+        job = app.current_recipe()
+        app.apply_recipe(job)
+        self.finish()
+        self.assertEqual(app.current_recipe(), job)
+        path = self.root / 'cli.png'
+        params = dict(job, input=str(self.root / 'source.png'), output=str(path))
+        self.assertTrue(process_single_image(validate_config(params, self.root / 'job.json')))
+        with Image.open(path) as result:
+            self.assertEqual(result.tobytes(), app.dithered_image.tobytes())
+
+    def test_drop_unicode_and_reject_multiple_during_preview(self):
+        app = self.app
+        self.load()
+        path = self.root / '雪 fall.PNG'
+        Image.new('RGB', (8, 11)).save(path)
+        data = '{' + path.as_posix() + '}'
+        self.assertEqual(app._drop_files(SimpleNamespace(data=data + ' ' + data)), 'refuse_drop')
+        app._on_apply_dithering()
+        self.assertEqual(app._drop_files(SimpleNamespace(data=data)), 'copy')
+        self.finish()
+        self.assertIsNone(app.dithered_image)
+        self.assertEqual(app.current_image.size, (8, 11))
+        self.assertEqual(app._last_loaded_file, str(path))
+
     def test_clipboard_native_view_and_recent_files(self):
         app = self.app
         self.load()

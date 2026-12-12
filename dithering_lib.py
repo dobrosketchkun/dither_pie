@@ -395,6 +395,15 @@ class BaseDitherStrategy:
         return {}
 
 
+def _palette_query(tree, pixels, k):
+    if len(pixels) >= 262144 and os.environ.get('DITHER_PIE_CUDA') == '1':
+        from cuda_palette import optional_query
+        result = optional_query(pixels, tree, k)
+        if result is not None:
+            return result
+    return tree.query(pixels, k=k, workers=_query_workers(pixels))
+
+
 class NoDitherStrategy(BaseDitherStrategy):
     """
     No dithering at all; simply assign each pixel to its nearest palette color.
@@ -403,7 +412,7 @@ class NoDitherStrategy(BaseDitherStrategy):
                image_size: Tuple[int, int],
                mask: Optional[np.ndarray] = None) -> np.ndarray:
         tree = KDTree(palette_arr)
-        _, idx = tree.query(pixels, k=1, workers=_query_workers(pixels))
+        _, idx = _palette_query(tree, pixels, 1)
         return palette_arr[idx, :]
 
 
@@ -424,12 +433,12 @@ class MatrixDitherStrategy(BaseDitherStrategy):
         h, w = image_size
         tree = KDTree(palette_arr)
         # nearest 2 palette colors
-        distances, indices = tree.query(pixels, k=2, workers=_query_workers(pixels))
+        distances, indices = _palette_query(tree, pixels, 2)
         dist_sq = distances ** 2
         dist_nearest = dist_sq[:, 0]
         dist_second = dist_sq[:, 1]
         total_dist = dist_nearest + dist_second
-        factor = np.where(total_dist == 0, 0.0, dist_nearest / total_dist)
+        factor = np.divide(dist_nearest, total_dist, out=np.zeros_like(total_dist), where=total_dist != 0)
 
         # tile threshold matrix
         th_h, th_w = self.threshold_matrix.shape

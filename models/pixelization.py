@@ -5,6 +5,7 @@ import torchvision.transforms as transforms
 from PIL import Image
 import numpy as np
 from models.networks import define_G
+from pathlib import Path
 import glob
 import os
 
@@ -21,7 +22,8 @@ class Model():
             # Load unwrapped state on the CPU before moving to the requested
             # device. Training checkpoints may include DataParallel prefixes.
             net = define_G(3, 3, 64, kind, 'instance', False, 'normal', 0.02)
-            state = torch.load(filename, weights_only=True, map_location='cpu')
+            from verify_models import verified_path
+            state = torch.load(verified_path(filename), weights_only=True, map_location='cpu')
             torch.nn.modules.utils.consume_prefix_in_state_dict_if_present(state, 'module.')
             net.load_state_dict(state)
             return net.eval().to(self.device)
@@ -29,7 +31,7 @@ class Model():
         with torch.no_grad():
             self.G_A_net = load_network('c2pGen', '160_net_G_A.pth')
             self.alias_net = load_network('antialias', 'alias_net.pth')
-            with Image.open('./models/reference.png') as reference:
+            with Image.open(Path(__file__).with_name('reference.png')) as reference:
                 ref = process(greyscale(reference)).to(self.device)
             # The reference is identical across all frames of every clip.
             self.style_code = self.G_A_net.PBEnc(ref)

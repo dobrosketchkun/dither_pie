@@ -17,7 +17,10 @@ class NeuralPixelizer:
     _lock = Lock()
 
     def __new__(cls, device: Optional[str] = None):
-        import torch
+        try:
+            import torch
+        except ModuleNotFoundError as error:
+            raise RuntimeError('Neural pixelization requires the neural build or requirements-neural.txt.') from error
         from models.pixelization import Model
 
         device = device or ('cuda' if torch.cuda.is_available() else 'cpu')

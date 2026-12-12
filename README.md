@@ -62,6 +62,12 @@ suffix. It checks for name collisions, reports failures and can stop between ima
 
 ![Dither Pie desktop window](misc/new_GUI.png)
 
+### Live Palette Preview
+
+This recording shows the previous interface.
+
+https://github.com/user-attachments/assets/9e1bd1a9-f81e-43a7-9194-3f3f029deb61
+
 ### Before/After Comparison Grid
 
 [<img src="misc/before_after_reg_neur.png" alt="Before/After Comparison Grid" />](## "Before/After Comparison Grid")  
@@ -78,9 +84,11 @@ suffix. It checks for name collisions, reports failures and can stop between ima
 
 ### Video Processing Preview
 
-<video src="https://github.com/user-attachments/assets/fa8d2a63-8821-4859-96f5-7cb6e32af45d"></video>  
-<video src="https://github.com/user-attachments/assets/b83c9bc7-1f2e-4d47-862d-5a9e9aa5f928"></video>  
-<video src="https://github.com/user-attachments/assets/0557a0a1-9d8f-44cf-821c-738b1224cc36"></video>  
+https://github.com/user-attachments/assets/fa8d2a63-8821-4859-96f5-7cb6e32af45d
+
+https://github.com/user-attachments/assets/b83c9bc7-1f2e-4d47-862d-5a9e9aa5f928
+
+https://github.com/user-attachments/assets/0557a0a1-9d8f-44cf-821c-738b1224cc36
 
 ---
 
@@ -286,7 +294,7 @@ by Hugo Duprez. See [third-party notices](docs/pixel-snapper-notice.txt).
 ### Pixelization Editor (GUI)
 Choose **Open editor** in **Pixelize** (images only). This dialog lets you position the source image over a square grid, pixelize with the fixed Neighbor method, and edit the result directly.
 
-<video src="https://github.com/user-attachments/assets/7a26f44f-6032-4eb3-b00c-0ed4de707431"></video>  
+https://github.com/user-attachments/assets/7a26f44f-6032-4eb3-b00c-0ed4de707431
 
 **Editor workflow:**
 1. **Target size** → Sets grid resolution (aspect ratio preserved)

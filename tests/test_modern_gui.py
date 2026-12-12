@@ -1,5 +1,7 @@
 """Production GUI integration tests with real widgets and temporary preferences."""
 from pathlib import Path
+from io import BytesIO
+from types import SimpleNamespace
 import tempfile
 import time
 import shutil
@@ -48,12 +50,83 @@ class ModernGUITests(unittest.TestCase):
 
     def finish(self):
         until = time.monotonic() + 30
-        jobs = (self.app._image_jobs, self.app._preview_jobs, self.app._video_jobs, self.app._palette_jobs)
+        jobs = (self.app._image_jobs, self.app._preview_jobs, self.app._video_jobs,
+                self.app._palette_jobs, self.app._clipboard_jobs, self.app._export_jobs)
         while (any(j.busy for j in jobs) or self.app._preview_after is not None
                or self.app._palette_open_after is not None):
             self.assertLess(time.monotonic(), until, 'Job timed out')
             self.pump()
         self.pump()
+
+    def test_clipboard_native_view_and_recent_files(self):
+        app = self.app
+        self.load()
+        recent = list(self.config.get_recent_files())
+        image = Image.new('RGBA', (12, 10), (12, 34, 56, 90))
+        with patch('ui.clipboard.ImageGrab.grabclipboard', return_value=image.copy()):
+            app.paste_image()
+            self.finish()
+        self.assertEqual(app.current_image.tobytes(), image.tobytes())
+        self.assertIsNone(app._last_loaded_file)
+        self.assertEqual(self.config.get_recent_files(), recent)
+        app.pixelized_image = image.resize((6, 5))
+        app.show_view('Pixelized')
+        with patch('ui.clipboard.publish_image') as publish:
+            app.copy_image()
+            app.show_view('Original')
+            self.finish()
+            publish.assert_called_once()
+            with Image.open(BytesIO(publish.call_args.args[1])) as result:
+                self.assertEqual(result.size, (6, 5))
+                self.assertEqual(result.tobytes(), app.pixelized_image.tobytes())
+        with patch.object(app, 'copy_image') as copy:
+            app._clipboard_shortcut(SimpleNamespace(widget=app.colors_entry._entry, keysym='c'))
+            copy.assert_not_called()
+            app._clipboard_shortcut(SimpleNamespace(widget=app, keysym='c'))
+            copy.assert_called_once()
+
+    def test_background_export_failure_allows_retry(self):
+        from threading import Event, get_ident
+        app = self.app
+        self.load()
+        main = get_ident()
+        started, release = Event(), Event()
+
+        def blocked(image, path):
+            if get_ident() != main:
+                started.set()
+                release.wait(5)
+            raise OSError('locked')
+
+        output = self.root / 'retry.png'
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(output)) as choose:
+            with patch('ui.modern.operations.save_image_atomic', blocked), patch(
+                    'tkinter.messagebox.showerror') as error:
+                app.save_image()
+                try:
+                    self.assertTrue(started.wait(2))
+                    self.pump()
+                    self.assertEqual(app.btn_save.cget('state'), 'disabled')
+                    app.save_image()
+                    choose.assert_called_once()
+                    app._on_closing()
+                    self.assertFalse(app._closing)
+                finally:
+                    release.set()
+                self.finish()
+                error.assert_called_once()
+                self.assertFalse(app._close_after_export)
+                self.assertEqual(app.btn_save.cget('state'), 'normal')
+            app.save_image()
+            self.finish()
+            self.assertTrue(output.exists())
+
+    def test_preferences_save_failure_can_cancel_close(self):
+        with patch.object(self.config, 'save', side_effect=OSError('locked')), patch(
+                'tkinter.messagebox.askyesno', return_value=False) as question:
+            self.app._on_closing()
+            question.assert_called_once()
+            self.assertFalse(self.app._closing)
 
     def load(self):
         path = self.root / 'source.png'
@@ -136,6 +209,7 @@ class ModernGUITests(unittest.TestCase):
         app.final_resize_var.set(True)
         with patch('tkinter.filedialog.asksaveasfilename', return_value=str(output)):
             app.save_image()
+            self.finish()
         with Image.open(output) as saved:
             self.assertEqual(saved.size, (24, 16))
             self.assertEqual(saved.mode, 'RGBA')

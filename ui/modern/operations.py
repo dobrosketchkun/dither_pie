@@ -6,6 +6,7 @@ from tkinter import filedialog, messagebox
 
 from dithering_lib import DitherMode, PixelizeMethod
 from pixelization import NeuralPixelizer, pixelize_regular
+from ui import clipboard
 from utils import alpha_save_filetypes, check_save_format, has_actual_transparency, save_image_atomic
 from video_processor import VideoProcessor
 from .processing import DitherRequest, GENERATED, read_image, read_video_frame
@@ -30,6 +31,8 @@ class Operations:
         self._preview_jobs.poll()
         self._palette_jobs.poll()
         self._import_jobs.poll()
+        self._clipboard_jobs.poll()
+        self._export_jobs.poll()
         self._video_jobs.poll()
         # Rendering every queued progress event can starve input and repaint.
         latest = None
@@ -130,6 +133,29 @@ class Operations:
             self._error(error)
         self._image_jobs.submit(compute, done, failed)
 
+    def copy_image(self):
+        image = self.image_viewer.image_a
+        if image is None:
+            self.set_status('Open an image to copy first.', 'warn')
+            return
+        def publish(data):
+            try:
+                clipboard.publish_image(self.winfo_id(), *data)
+            except Exception as error:
+                self._error(error)
+                return
+            self.set_status('Image copied')
+        self.set_status('Copying image…', 'busy')
+        self._clipboard_jobs.submit(lambda: clipboard.prepare_image(image), publish, self._error)
+
+    def paste_image(self):
+        def loaded(value):
+            if isinstance(value, Path):
+                self.load_image(str(value))
+            else:
+                self._source_loaded(value, None)
+        self._begin_image_job(clipboard.read_image, loaded, 'Pasting image…')
+
     def load_image(self, path=None):
         if path is None:
             path = filedialog.askopenfilename(parent=self,
@@ -163,12 +189,13 @@ class Operations:
         self.is_video = video_info is not None
         self.video_path = str(path) if self.is_video else None
         self._video_info = video_info
-        self._last_loaded_file = str(path)
+        self._last_loaded_file = str(path) if path is not None else None
         self.source_has_alpha = has_actual_transparency(image) or bool(video_info and video_info.get('has_alpha'))
         self._reset_processing()
-        self.config.update_last_path('video' if self.is_video else 'image', str(path))
-        self.config.add_recent_file(str(path))
-        self.file_label.configure(text=Path(path).name)
+        if path is not None:
+            self.config.update_last_path('video' if self.is_video else 'image', str(path))
+            self.config.add_recent_file(str(path))
+        self.file_label.configure(text=Path(path).name if path is not None else 'Clipboard image')
         self.source_label.configure(text=f'{image.width} × {image.height}' +
             (f"  ·  {video_info['fps']:.3f} fps" if self.is_video else
              ('  ·  transparency' if self.source_has_alpha else '  ·  RGB')))
@@ -300,6 +327,9 @@ class Operations:
         return '_'.join(parts) + extension
 
     def save_image(self):
+        if self._export_jobs.busy:
+            self.set_status('An image is already being saved', 'busy')
+            return
         self._commit_numbers()
         if (self._image_busy or self._preview_after is not None or self._preview_jobs.busy
                 or (self.dithered_image is not None and self._preview_dirty)):
@@ -318,18 +348,32 @@ class Operations:
         if problem:
             messagebox.showerror('Unsupported Format', problem, parent=self)
             return
-        try:
-            if self.final_resize_var.get():
-                scale = int(self.resize_multiplier_entry.get())
-                if scale > 1:
-                    from PIL import Image
-                    image = image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST)
-            save_image_atomic(image, path)
-        except Exception as error:
+        scale = int(self.resize_multiplier_entry.get()) if self.final_resize_var.get() else 1
+
+        def compute():
+            # Processing replaces images, so this reference keeps the selected
+            # revision alive even if a new source loads during the write.
+            output = image
+            if scale > 1:
+                from PIL import Image
+                output = image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST)
+            save_image_atomic(output, path)
+
+        def done(_):
+            self.config.update_last_path('save', path)
+            self._refresh_capabilities()
+            self.set_status(f'Saved: {Path(path).name}')
+            if self._close_after_export:
+                self._close_after_export = False
+                self._shutdown_requested = True
+
+        def failed(error):
+            self._close_after_export = False
             self._error(error)
-            return
-        self.config.update_last_path('save', path)
-        self.set_status(f'Saved: {Path(path).name}')
+
+        self._export_jobs.submit(compute, done, failed)
+        self._refresh_capabilities()
+        self.set_status(f'Saving {Path(path).name}…', 'busy')
 
     def _apply_to_video_workflow(self):
         self._commit_numbers()
@@ -385,7 +429,8 @@ class Operations:
     def _refresh_capabilities(self):
         ready = self.current_image is not None and not self._image_busy
         for widget, enabled in (
-            (self.btn_pixelize, ready), (self.btn_dither, ready), (self.btn_save, ready),
+            (self.btn_pixelize, ready), (self.btn_dither, ready),
+            (self.btn_save, ready and not self._export_jobs.busy),
             (self.btn_pixelize_neural, ready and not self.source_has_alpha),
             (self.btn_pixelize_editor, ready and not self.is_video),
             (self.btn_pixel_snapper, ready and not self._video_busy),

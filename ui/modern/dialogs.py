@@ -71,6 +71,7 @@ class CommandPalette(Modal):
         super().__init__(app, 'Commands', '500x480')
         self.commands = [
             ('Open image', app.load_image), ('Open video', app.load_video),
+            ('Paste image', app.paste_image), ('Copy active image', app.copy_image),
             ('Random video frame', app.load_random_frame), ('Pixelize', app._on_pixelize_regular),
             ('Neural pixelize', app._on_pixelize_neural), ('Pixelization editor', app._on_pixelization_editor),
             ('Pixel Snapper', app._on_pixel_snapper),

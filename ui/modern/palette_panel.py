@@ -57,6 +57,15 @@ class PalettePanel:
         self._palette_key = None
         self._refresh_palettes()
 
+    def _save_palette_change(self, action, *args):
+        try:
+            action(*args)
+        except OSError as error:
+            self._error(error)
+            return False
+        self._refresh_palettes()
+        return True
+
     def _import_from_lospec(self):
         url = simpledialog.askstring('Import palette', 'Paste a Lospec palette URL', parent=self)
         if not url:
@@ -70,9 +79,8 @@ class PalettePanel:
             if name in GENERATED or self.palette_mgr.get_palette(name):
                 self._error(ValueError(f'A palette named {name!r} already exists.'))
                 return
-            self.palette_mgr.add_palette(name, palette['colors'])
-            self._refresh_palettes()
-            self.set_status(f'Imported {name}')
+            if self._save_palette_change(self.palette_mgr.add_palette, name, palette['colors']):
+                self.set_status(f'Imported {name}')
 
         self.set_status('Importing palette…', 'busy')
         self._import_jobs.submit(lambda: import_lospec_palette(url.strip()), done, self._error)
@@ -93,9 +101,9 @@ class PalettePanel:
                 self._create_palette_from_image()
             elif dialog.use_result:
                 name = f'img_{secrets.token_hex(3)}_{len(colors)}colors'
-                self.palette_mgr.add_palette(name, [rgb_to_hex(color) for color in colors])
-                self._refresh_palettes()
-                self.palette_var.set(name)
+                hex_colors = [rgb_to_hex(color) for color in colors]
+                if self._save_palette_change(self.palette_mgr.add_palette, name, hex_colors):
+                    self.palette_var.set(name)
 
         self.set_status('Extracting palette…', 'busy')
         self._import_jobs.submit(lambda: generate_palette(read_image(path), 'K-means', count),
@@ -195,5 +203,4 @@ class PalettePanel:
     def _delete_palette(self):
         name = self.palette_var.get()
         if self.palette_mgr.get_palette(name) and messagebox.askyesno('Delete palette', f'Delete {name}?', parent=self):
-            self.palette_mgr.remove_palette(name)
-            self._refresh_palettes()
+            self._save_palette_change(self.palette_mgr.remove_palette, name)

@@ -4,6 +4,7 @@ from queue import SimpleQueue
 import signal
 import threading
 import tkinter as tk
+from tkinter import messagebox
 
 import customtkinter as ctk
 
@@ -32,6 +33,9 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._preview_jobs = LatestPreviewJob()
         self._palette_jobs = LatestPreviewJob()
         self._import_jobs = LatestPreviewJob()
+        self._clipboard_jobs = LatestPreviewJob()
+        self._export_jobs = LatestPreviewJob()
+        self._close_after_export = False
         self._video_jobs = LatestPreviewJob()
         self._progress = SimpleQueue()
         self._cancel_video = threading.Event()
@@ -189,10 +193,11 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
     def _build_source(self):
         body = self._card(0, 'Open', 'image')
         self.btn_load_img = self._button(body, 'Open image', self.load_image, 'image')
+        self._button(body, 'Paste image  Ctrl+V', self.paste_image)
         self.btn_load_video = self._button(body, 'Open video', self.load_video, 'video')
         self.random_frame_button = self._button(body, 'Random video frame', self.load_random_frame)
         self.source_label = Label(body, 'No file loaded', 'small', wraplength=245)
-        self.source_label.grid(row=4, column=0, sticky='w', pady=8)
+        self.source_label.grid(row=5, column=0, sticky='w', pady=8)
         self.recent_body = self._card(0, 'Recent files', 'folder')
         self._refresh_recent()
 
@@ -309,6 +314,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self.resize_preview_label = Label(body, '', 'small')
         self.resize_preview_label.grid(row=3, column=0, sticky='w')
         self.btn_save = self._button(body, 'Save image', self.save_image, 'save')
+        self._button(body, 'Copy active image  Ctrl+C', self.copy_image)
         body = self._card(4, 'Video', 'video')
         self.workers = self._number(body, 'Worker processes', 1, 16,
             self.config.get('modern_gui', 'video_workers', default=4), 1, (1, None))
@@ -431,7 +437,19 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
             if field.winfo_exists() and field.entry.get() != field._fmt(field.var.get()):
                 field._on_type()
 
+    def _clipboard_shortcut(self, event):
+        if isinstance(event.widget, (tk.Entry, tk.Text, tk.Spinbox)) or event.widget.winfo_class() in (
+                'TEntry', 'TSpinbox', 'TCombobox'):
+            return
+        if event.keysym.lower() == 'c':
+            self.copy_image()
+        else:
+            self.paste_image()
+        return 'break'
+
     def _bind_shortcuts(self):
+        self.bind('<Control-c>', self._clipboard_shortcut)
+        self.bind('<Control-v>', self._clipboard_shortcut)
         self.bind('<Control-o>', lambda _: self.load_image())
         self.bind('<Control-s>', lambda _: self.save_image())
         self.bind('<Control-comma>', lambda _: self.open_settings())
@@ -527,6 +545,10 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
     def _on_closing(self):
         if self._closing:
             return
+        if self._export_jobs.busy:
+            self._close_after_export = True
+            self.set_status('Finishing image export before closing…', 'busy')
+            return
         if self._video_busy:
             self._cancel_video.set()
             self.set_status('Cancelling video before closing…', 'busy')
@@ -546,7 +568,13 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
             self.config.set('defaults', key, value=int(entry.get()))
         self.config.set('defaults', 'dither_mode', value=self.dither_mode.get())
         self.config.set('defaults', 'final_resize_enabled', value=self.final_resize_var.get())
-        self.config.save()
+        try:
+            self.config.save()
+        except OSError as error:
+            if not messagebox.askyesno('Preferences could not be saved',
+                                       f'{error}\n\nClose without saving preferences?',
+                                       parent=self, default='no'):
+                return
         self.destroy()
 
     def destroy(self):
@@ -554,7 +582,8 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
             return
         self._closing = True
         self._cancel_video.set()
-        for jobs in (self._image_jobs, self._preview_jobs, self._video_jobs, self._palette_jobs, self._import_jobs):
+        for jobs in (self._image_jobs, self._preview_jobs, self._video_jobs, self._palette_jobs,
+                     self._import_jobs, self._clipboard_jobs, self._export_jobs):
             jobs.close()
         for token in self.tk.call('after', 'info'):
             self.tk.call('after', 'cancel', token)

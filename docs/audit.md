@@ -66,6 +66,14 @@ tests use a substitute model. The real CPU measurements above were separate.
 Ruff checks E9, F821, F823, B006, B012 and B023 passed across tracked Python
 sources. These checks cover selected bug patterns, not every style rule.
 
+## Storage and export follow-up
+
+Preferences and saved palettes now use staged JSON writes and atomic
+replacement. The desktop reports failed saves, preserves unreadable files
+and commits palette edits to memory only after a successful write.
+Still-image resizing and encoding for export run in a background worker.
+The desktop waits for a pending save on close and allows retry after failure.
+
 ## Remaining risks, in priority order
 
 1. **Neural runtime availability.** In `general_env_1`, even an isolated
@@ -75,19 +83,13 @@ sources. These checks cover selected bug patterns, not every style rule.
    direct inference and the GUI's Neural Pixelize worker produced a 32 × 24
    RGB image on an RTX 3060 Laptop GPU. Long-running neural video processing
    remains unverified.
-2. **Settings and palette durability.** `ConfigManager.save` and
-   `save_palettes_to_file` still write JSON directly. A failed write can
-   truncate the file, and a palette write error is printed without reaching
-   the dialog. Stage JSON writes, preserve unreadable originals, and test
-   failed writes and retries before changing the persistence behavior.
-3. **Large-image responsiveness.** The main canvas resizes images and creates
-   Tk photos on the UI thread. Large still-image exports also resize and encode
-   synchronously. Measure with large RGBA sources, then move PIL work to a
+2. **Large-image responsiveness.** The main canvas resizes images and creates
+   Tk photos on the UI thread. Measure with large RGBA sources, then move PIL work to a
    bounded worker while keeping Tk object creation on the UI thread.
-4. **Cancellation latency.** Video processing checks cancellation at progress
+3. **Cancellation latency.** Video processing checks cancellation at progress
    boundaries. A slow pool batch or blocked subprocess can delay shutdown.
    Test cancellation during decoding, inference, encoding and muxing.
-5. **Compatibility and visual QA.** Check the single desktop on mixed-DPI
+4. **Compatibility and visual QA.** Check the single desktop on mixed-DPI
    monitors and other operating systems. Live Lospec downloads and external
    callers of removed GUI classes were outside the automated checks.
    Review generated palettes on representative artwork before release.

@@ -128,6 +128,16 @@ python dither_pie.py config.json input_image.png
 4. Pick an algorithm in **Dither** and check the preview.
 5. In **Export**, save the image or process the video.
 
+Still images resize and save in the background. You can keep editing while
+the selected result saves. Closing the window waits for the write to finish.
+
+Use **Ctrl+V** in the main window to paste an image. On Windows you can
+also paste a single copied image file. **Ctrl+C** copies the active Original,
+Pixelized or Dithered image at its own resolution, without zoom, comparison
+overlays or export scaling. Text fields keep their usual shortcuts.
+On Windows, apps that accept clipboard PNG can keep transparency. Apps that
+read only the bitmap fallback receive RGB. Linux copy requires wl-copy or xclip.
+
 ### Pixel Snapper (GUI)
 
 Open **Pixel Snapper…** from the **Pixelize** panel.

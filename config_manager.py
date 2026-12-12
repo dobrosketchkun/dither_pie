@@ -8,6 +8,7 @@ import os
 from copy import deepcopy
 from typing import Any, Optional, Dict
 from pathlib import Path
+from json_store import check_writable_after_load, write_json_atomic
 
 __all__ = [
     'ConfigManager',
@@ -98,10 +99,15 @@ class ConfigManager:
             config_file: Path to config file
         """
         self.config_file = config_file
+        self.load_error = None
         create_defaults = not os.path.exists(self.config_file)
         self.config = self._load_config()
         if create_defaults:
-            self.save()
+            try:
+                self.save()
+            except OSError as error:
+                # Keep the desktop usable and retry when preferences are saved.
+                print(error)
     
     def _load_config(self) -> Dict:
         """Load preferences or return independent defaults without saving."""
@@ -109,9 +115,15 @@ class ConfigManager:
             try:
                 with open(self.config_file, 'r', encoding='utf-8') as f:
                     loaded = json.load(f)
+                if not isinstance(loaded, dict):
+                    raise ValueError('Expected a preferences object')
+                for key, default in self.DEFAULT_CONFIG.items():
+                    if key in loaded and not isinstance(loaded[key], type(default)):
+                        raise ValueError(f'Invalid preferences section {key!r}')
                 # Merge with defaults to handle new settings
                 return self._merge_configs(deepcopy(self.DEFAULT_CONFIG), loaded)
-            except Exception as e:
+            except (OSError, ValueError) as e:
+                self.load_error = str(e)
                 print(f"Error loading config: {e}")
                 return deepcopy(self.DEFAULT_CONFIG)
         else:
@@ -135,11 +147,9 @@ class ConfigManager:
     
     def save(self):
         """Save current config to file."""
-        try:
-            with open(self.config_file, 'w', encoding='utf-8') as f:
-                json.dump(self.config, f, indent=4)
-        except Exception as e:
-            print(f"Error saving config: {e}")
+        check_writable_after_load(self.config_file, self.load_error)
+        write_json_atomic(self.config_file, self.config)
+        self.load_error = None
     
     def get(self, *keys: str, default: Any = None) -> Any:
         """

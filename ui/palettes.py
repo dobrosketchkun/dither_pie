@@ -413,7 +413,11 @@ class CustomPaletteCreator(ctk.CTkToplevel):
         hex_colors = [f'#{col[0]:02x}{col[1]:02x}{col[2]:02x}' for col in self.colors]
         
         # Add palette (will update if exists)
-        self.palette_manager.add_palette(pname, hex_colors)
+        try:
+            self.palette_manager.add_palette(pname, hex_colors)
+        except OSError as error:
+            messagebox.showerror('Palette could not be saved', str(error), parent=self)
+            return
         self.refresh_callback()
         self.destroy()
 

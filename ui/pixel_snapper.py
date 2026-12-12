@@ -1,5 +1,6 @@
 """Pixel Snapper controls and preview lifecycle."""
 import tkinter as tk
+from tkinter import messagebox
 import customtkinter as ctk
 
 from pixel_snapper import SnapSettings, snap_pixels, apply_snap_palette
@@ -314,7 +315,10 @@ class SnapperContents:
             self.config_mgr.set('pixel_snapper', 'auto_colors', value=self.auto_colors_var.get())
             for key in ('num_colors', 'quantizer', 'pixel_size'):
                 self.config_mgr.set('pixel_snapper', key, value=getattr(self._preview_settings, key))
-            self.config_mgr.save()
+            try:
+                self.config_mgr.save()
+            except OSError as error:
+                messagebox.showwarning('Snapper settings could not be saved', str(error), parent=self)
         self.close()
 
     def close(self):

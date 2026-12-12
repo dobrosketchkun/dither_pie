@@ -4,12 +4,14 @@ Utility functions for the dithering application.
 
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import List, Tuple, Dict, Optional
 from PIL import Image
 import numpy as np
 
+from json_store import check_writable_after_load, write_json_atomic
 from dithering_lib import (
     ALPHA_CAPABLE_FORMATS,
     has_actual_transparency,
@@ -53,41 +55,35 @@ def save_image_atomic(image: Image.Image, destination):
         os.replace(staged, destination)
 
 
+def _validate_palettes(palettes):
+    if not isinstance(palettes, list):
+        raise ValueError('Expected a list of palettes')
+    for palette in palettes:
+        if not isinstance(palette, dict) or not isinstance(palette.get('name'), str):
+            raise ValueError('Expected a named palette')
+        colors = palette.get('colors')
+        if not isinstance(colors, list) or not colors or not all(
+                isinstance(c, str) and re.fullmatch(r'#?[0-9a-fA-F]{6}', c) for c in colors):
+            raise ValueError(f"Invalid colors in palette {palette['name']!r}")
+
+
 def load_palettes_from_file(filepath: str = "palette.json") -> List[Dict]:
-    """
-    Load custom palettes from JSON file.
-    
-    Args:
-        filepath: Path to palette JSON file
-        
-    Returns:
-        List of palette dictionaries with 'name' and 'colors' keys
-    """
-    if not os.path.exists(filepath):
-        return []
-    
+    """A missing library is empty. An unreadable one needs recovery."""
     try:
-        with open(filepath, 'r', encoding='utf-8') as f:
-            palettes = json.load(f)
-        return palettes if isinstance(palettes, list) else []
-    except Exception as e:
-        print(f"Error loading palettes: {e}")
+        with open(filepath, encoding='utf-8') as stream:
+            palettes = json.load(stream)
+    except FileNotFoundError:
         return []
+    _validate_palettes(palettes)
+    return palettes
 
 
 def save_palettes_to_file(palettes: List[Dict], filepath: str = "palette.json"):
-    """
-    Save palettes to JSON file.
-    
-    Args:
-        palettes: List of palette dictionaries
-        filepath: Path to save JSON file
-    """
     try:
-        with open(filepath, 'w', encoding='utf-8') as f:
-            json.dump(palettes, f, indent=4)
-    except Exception as e:
-        print(f"Error saving palettes: {e}")
+        _validate_palettes(palettes)
+    except ValueError as error:
+        raise OSError(f'Cannot save {filepath}: {error}') from error
+    write_json_atomic(filepath, palettes)
 
 
 def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
@@ -349,32 +345,36 @@ class PaletteManager:
         return hex_to_rgb(hex_color)
     
     def load(self):
-        """Load palettes from file."""
-        self.palettes = load_palettes_from_file(self.filepath)
-    
+        """Keep invalid libraries intact until the user recovers them."""
+        try:
+            self.palettes = load_palettes_from_file(self.filepath)
+            self.load_error = None
+        except (OSError, ValueError) as error:
+            self.load_error = str(error)
+            print(f'Error loading {self.filepath}: {error}')
+
     def save(self):
-        """Save palettes to file."""
-        save_palettes_to_file(self.palettes, self.filepath)
-    
+        self._commit(self.palettes)
+
+    def _commit(self, palettes):
+        check_writable_after_load(self.filepath, self.load_error)
+        save_palettes_to_file(palettes, self.filepath)
+        self.palettes = palettes
+        self.load_error = None
+
     def add_palette(self, name: str, colors: List[str]):
-        """Add a new palette."""
-        # Check if palette with this name already exists
-        for pal in self.palettes:
-            if pal['name'] == name:
-                # Update existing
-                pal['colors'] = colors
-                self.save()
-                return
-        
-        # Add new
-        self.palettes.append({'name': name, 'colors': colors})
-        self.save()
-    
+        updated = self.palettes.copy()
+        for index, palette in enumerate(updated):
+            if palette['name'] == name:
+                updated[index] = dict(palette, colors=list(colors))
+                break
+        else:
+            updated.append({'name': name, 'colors': list(colors)})
+        self._commit(updated)
+
     def remove_palette(self, name: str):
-        """Remove a palette by name."""
-        self.palettes = [p for p in self.palettes if p['name'] != name]
-        self.save()
-    
+        self._commit([p for p in self.palettes if p['name'] != name])
+
     def get_palette(self, name: str) -> Optional[Dict]:
         """Get palette by name."""
         for pal in self.palettes:

@@ -58,6 +58,18 @@ class ModernGUITests(unittest.TestCase):
             self.pump()
         self.pump()
 
+    def test_palette_studio_lock(self):
+        from ui.modern.swatches import Swatches
+        self.load()
+        app = self.app
+        app.palette_var.set('Test')
+        studio = Swatches(app)
+        studio.sort('Brightness')
+        studio.apply()
+        self.finish()
+        self.load()
+        self.assertEqual(app._selected_palette_colors(), ((255,255,255), (0,0,0)))
+
     def test_live_gallery_history(self):
         from ui.modern.variations import Versions, sheet
         app = self.app

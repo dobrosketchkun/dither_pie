@@ -118,6 +118,7 @@ class CommandPalette(Modal):
     def __init__(self, app):
         super().__init__(app, 'Commands', '500x480')
         self.commands = [
+            ('Edit or lock colors', app.open_swatches),
             ('Processing history', lambda: Versions(app)), ('Algorithm gallery', lambda: ModeGallery(app)),
             ('Processing presets', app.open_presets),
             ('Open image', app.load_image), ('Open video', app.load_video),

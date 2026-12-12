@@ -131,6 +131,14 @@ Generated palettes adapt to the source. Custom colors travel inside the file.
 For manual edits or Snapper, copy the Pixelized view and paste as a new source
 before saving a recipe.
 
+### Palette studio
+
+Choose **Palette → Edit or lock colors** to change swatches, pin colors
+during regeneration, merge near matches in OKLab, or read and write HEX,
+GPL, ACT and single-row or single-column PNG palettes. Usage estimates count
+visible source pixels by nearest RGB swatch. **Use and lock colors** keeps
+these colors when opening other files. Choose a generated palette to unlock.
+
 ### Comparing looks
 
 **Dither → Browse algorithms** renders drafts with the current palette. Mark

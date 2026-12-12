@@ -12,6 +12,10 @@ from .widgets import Btn, Icon, IconBtn, Label, PaletteCard, Segmented, Toggle
 
 
 class PalettePanel:
+    def open_swatches(self):
+        from .swatches import Swatches
+        Swatches(self)
+
     def _build_palette(self):
         panel = self.panels[2]
         body = self._card(2, 'Colors', 'sliders')
@@ -53,6 +57,7 @@ class PalettePanel:
         Btn(footer, 'Update preview', variant='primary', command=self._on_apply_dithering).grid(row=0, column=0, sticky='ew')
         self.delete_palette_button = Btn(footer, 'Delete selected custom palette', variant='subtle', command=self._delete_palette)
         self.delete_palette_button.grid(row=1, column=0, sticky='ew', pady=(6, 0))
+        Btn(footer, 'Edit or lock colors…', command=self.open_swatches).grid(row=2, column=0, sticky='ew', pady=6)
         self._generated_palettes = {}
         self._palette_key = None
         self._refresh_palettes()

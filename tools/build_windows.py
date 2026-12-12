@@ -65,8 +65,8 @@ def main():
     ]
     if not options.neural:
         excluded.extend(['torch', 'torchvision', 'torchaudio'])
-    else:
-        command.extend(['--add-data', str(ROOT / 'models/reference.png') + ':models'])
+    # The preset browser also uses the reference image when no file is open.
+    command.extend(['--add-data', str(ROOT / 'models/reference.png') + ':models'])
     for name in excluded:
         command.extend(['--exclude-module', name])
     subprocess.run([*command, str(ROOT / 'tools/portable.py')], check=True, cwd=ROOT)

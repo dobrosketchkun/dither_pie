@@ -220,6 +220,27 @@ class ModernGUITests(unittest.TestCase):
         self.assertEqual(len(gallery.visible),4)
         gallery.close()
 
+    def test_preset_preview_switching_and_sample(self):
+        from ui.modern.workflow import Presets
+        dialog = Presets(self.app)
+        self.addCleanup(dialog.close)
+        self.assertEqual(dialog.apply_btn.cget('state'), 'disabled')
+        self.assertFalse(dialog.rename_btn.winfo_ismapped())
+        for name in ('Early Macintosh', 'Game Boy DMG', 'PC-98'):
+            dialog.buttons[name].invoke()
+        until = time.monotonic() + 15
+        while dialog.jobs.busy:
+            self.assertLess(time.monotonic(), until)
+            self.pump()
+        self.assertEqual(dialog.selected, 'PC-98')
+        self.assertEqual(dialog.values[1].cget('text'), 'Bayer · 2×2')
+        self.assertIsNotNone(dialog.result, dialog.status.cget('text'))
+        image, colors = dialog.result
+        self.assertLessEqual(image.width, 224)
+        self.assertLessEqual(image.height, 180)
+        self.assertEqual(len(colors), 16)
+        self.assertIsNone(self.app.current_image)
+
     def test_preset_save_rename_export_import(self):
         from ui.modern.workflow import Presets
         self.load()
@@ -227,6 +248,9 @@ class ModernGUITests(unittest.TestCase):
         path = self.root / 'look.json'
         with patch('tkinter.simpledialog.askstring', side_effect=['New', 'Renamed', 'Imported']):
             dialog.save()
+            self.pump()
+            self.assertTrue(dialog.rename_btn.winfo_ismapped())
+            self.assertEqual(dialog.apply_btn.cget('state'), 'normal')
             dialog.rename()
             with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
                 dialog.export()

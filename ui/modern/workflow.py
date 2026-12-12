@@ -3,12 +3,18 @@
 from pathlib import Path
 from tkinter import filedialog, simpledialog
 import json
+import tkinter as tk
+
 import customtkinter as ctk
+from PIL import Image, ImageTk
 
 from json_store import write_json_atomic
 from recipes import normalize, recipe, request_for, starters
 from pixelization import NeuralPixelizer, pixelize_regular
 from utils import has_actual_transparency
+from ui.preview_jobs import LatestPreviewJob
+from . import theme as T
+from .gallery import title
 from .modal import Dialog
 from .widgets import Btn, Label
 
@@ -81,33 +87,85 @@ class Workflow:
 
 class Presets(Dialog):
     def __init__(self, app):
-        super().__init__(app, 'Processing presets', size=(630, 535), resizable=True)
+        super().__init__(app, 'Processing presets', size=(740, 488), resizable=True, staged=True)
+        self.minsize(680, 466)
         self.app = app
         self.builtins = starters()
         self.saved = dict(app.config.get('presets', default={}))
-        self.body.grid_rowconfigure(1, weight=1)
-        self.menu = ctk.CTkOptionMenu(self.body, values=list(self.builtins), command=self.describe)
-        self.menu.grid(sticky='ew')
-        self.description = Label(self.body, '', 'body', justify='left', wraplength=480)
-        self.description.grid(row=1, column=0, sticky='w')
-        self.status = Label(self.body, '', 'small', wraplength=540)
-        self.status.grid(row=2, column=0, sticky='w')
-        for i, (title, action) in enumerate(
-            [
-                ('Save current settings as…', self.save),
-                ('Rename saved preset', self.rename),
-                ('Import recipe…', self.load),
-                ('Export selected recipe…', self.export),
-            ]
-        ):
-            Btn(self.body, title, command=lambda f=action: self.run(f)).grid(
-                row=i + 3, column=0, sticky='ew', pady=3
-            )
+        self.jobs = LatestPreviewJob()
+        self.timer = None
+        self.result = None
+        self.buttons = {}
+        self.body.grid_columnconfigure(0, weight=0)
+        self.body.grid_columnconfigure(1, weight=1)
+        self.body.grid_rowconfigure(0, weight=1)
+        self.library = ctk.CTkScrollableFrame(
+            self.body,
+            width=202,
+            fg_color=T.c('card'),
+            scrollbar_button_color=T.c('border'),
+            scrollbar_button_hover_color=T.c('dim'),
+        )
+        self.library.grid(row=0, column=0, sticky='ns', padx=(0, 12))
+        self.library.grid_columnconfigure(0, weight=1)
+
+        details = ctk.CTkFrame(self.body, fg_color=T.c('card'))
+        details.grid(row=0, column=1, sticky='nsew')
+        details.grid_columnconfigure(0, weight=1)
+        details.grid_rowconfigure(1, weight=1)
+        self.heading = Label(details, '', 'h1', anchor='w', width=1)
+        self.heading.grid(row=0, column=0, sticky='ew', padx=14, pady=(8, 6))
+        self.rename_btn = Btn(
+            details,
+            'Rename…',
+            variant='subtle',
+            width=80,
+            height=28,
+            command=lambda: self.run(self.rename),
+        )
+        self.rename_btn.grid(row=0, column=1, padx=(0, 8), pady=(8, 6))
+        self.preview = tk.Canvas(
+            details, width=1, height=1, highlightthickness=0, bg=T.res(T.c('card_alt'))
+        )
+        self.preview.grid(row=1, column=0, columnspan=2, sticky='nsew', padx=14)
+        self.preview.bind('<Configure>', self.draw)
+        info = ctk.CTkFrame(details, fg_color='transparent')
+        info.grid(row=2, column=0, columnspan=2, sticky='ew', padx=14, pady=8)
+        info.grid_columnconfigure(1, weight=1)
+        self.values = []
+        for row, label in enumerate(('Pixelization', 'Dithering', 'Palette', 'Output scale')):
+            Label(info, label, color=T.c('dim'), height=24).grid(row=row, column=0, sticky='w')
+            value = Label(info, '', 'strong', height=24)
+            value.grid(row=row, column=1, sticky='e')
+            self.values.append(value)
+
+        self.status = Label(self.body, '', 'small', T.c('dim'), wraplength=620, height=20)
+        self.status.grid(row=1, column=0, columnspan=2, sticky='w', pady=(5, 0))
+        tools = ctk.CTkFrame(self.footer, fg_color='transparent')
+        tools.grid(row=0, column=0, sticky='w')
+        for label, action in [
+            ('Save current settings…', self.save),
+            ('Import…', self.load),
+            ('Export…', self.export),
+        ]:
+            Btn(
+                tools,
+                label,
+                width=160 if action == self.save else 84,
+                command=lambda f=action: self.run(f),
+            ).pack(side='left', padx=(0, 6))
+        self.apply_btn = Btn(
+            self.footer,
+            'Apply preset',
+            variant='primary',
+            width=120,
+            command=lambda: self.run(self.apply),
+        )
         self.add_actions(
-            Btn(self.footer, 'Close', command=self.close),
-            Btn(self.footer, 'Apply', variant='primary', command=lambda: self.run(self.apply)),
+            Btn(self.footer, 'Close', variant='subtle', width=68, command=self.close), self.apply_btn
         )
         self.refresh(next(iter(self.builtins)))
+        self._show_staged()
 
     def run(self, action):
         try:
@@ -117,17 +175,135 @@ class Presets(Dialog):
 
     def refresh(self, name):
         self.options = {**self.builtins, **self.saved}
-        self.menu.configure(values=list(self.options))
-        self.menu.set(name)
+        for widget in self.library.winfo_children():
+            widget.destroy()
+        self.buttons.clear()
+        row = 0
+        for group, names in [('SAVED', reversed(self.saved)), ('BUILT-IN', self.builtins)]:
+            if group == 'SAVED' and not self.saved:
+                continue
+            Label(self.library, group, 'eyebrow', T.c('dim')).grid(
+                row=row, column=0, sticky='w', padx=14, pady=(6, 2)
+            )
+            row += 1
+            for key in names:
+                button = Btn(
+                    self.library,
+                    key,
+                    variant='subtle',
+                    width=1,
+                    height=38,
+                    anchor='w',
+                    border_spacing=10,
+                    command=lambda k=key: self.select(k),
+                )
+                button.grid(row=row, column=0, sticky='ew', padx=5, pady=1)
+                self.buttons[key] = button
+                row += 1
+        self.select(name)
+        self.library.update_idletasks()
+        self.library._parent_canvas.yview_moveto(0 if name in self.saved else 1)
+
+    def select(self, name):
+        self.selected = name
+        for key, button in self.buttons.items():
+            selected = key == name
+            button.configure(
+                fg_color=T.accent_soft() if selected else 'transparent',
+                hover_color=T.accent_soft_hi() if selected else T.c('card_hi'),
+                text_color=T.accent_text() if selected else T.c('text'),
+            )
+        self.heading.configure(text=name if len(name) <= 32 else name[:29] + '…')
+        if name in self.saved:
+            self.rename_btn.grid()
+        else:
+            self.rename_btn.grid_remove()
+        self.jobs.invalidate()
+        self.result = None
+        self.draw()
+        self.apply_btn.configure(state='disabled')
+        for value in self.values:
+            value.configure(text='—')
         self.run(lambda: self.describe(name))
 
     def describe(self, name):
         job = normalize(self.options[name])
         req = request_for(job)
-        pix = job['pixelization']
-        size = f'{pix["method"]} · {pix["max_size"]} px' if pix['enabled'] else 'Original size'
-        self.description.configure(text=f'{size}\n{req.mode} · {req.count} colors\n{req.palette_name}')
-        self.status.configure(text='')
+        pix, resize = job['pixelization'], job['final_resize']
+        size = (
+            f'{pix["method"].capitalize()} · {pix["max_size"]} px' if pix['enabled'] else 'Original size'
+        )
+        mode = title(req.mode)
+        if 'size' in req.parameters:
+            mode += ' · ' + str(req.parameters['size']).replace('x', '×')
+        palette = 'Embedded' if req.palette else req.palette_name
+        count = len(req.palette) if req.palette else req.count
+        colors = f'{palette} · {count} colors' + (' · Gamma on' if req.gamma else '')
+        scale = resize['multiplier'] if resize['enabled'] else 1
+        for label, text in zip(self.values, (size, mode, colors, f'{scale}×')):
+            label.configure(text=text)
+        source = self.app.current_image
+        if source is not None:
+            self.apply_btn.configure(state='normal')
+        self.status.configure(
+            text='Dithering preview · scaled down'
+            if source is not None
+            else 'Sample preview · Open an image or video to apply a preset.'
+        )
+
+        def compute():
+            if source is None:
+                path = Path(__file__).resolve().parents[2] / 'models' / 'reference.png'
+                with Image.open(path) as sample:
+                    image = sample.convert('RGB')
+            else:
+                image = source
+            factor = min(224 / image.width, 180 / image.height, 1)
+            size = max(1, round(image.width * factor)), max(1, round(image.height * factor))
+            draft = image.resize(size, Image.Resampling.BICUBIC) if factor < 1 else image
+            return req.render(draft)
+
+        def ready(result):
+            self.result = result
+            self.draw()
+
+        self.jobs.submit(
+            compute, ready, lambda exc: self.status.configure(text=f'Preview unavailable · {exc}')
+        )
+        if self.timer is None:
+            self.timer = self.after(25, self.poll)
+
+    def poll(self):
+        self.jobs.poll()
+        self.timer = self.after(25, self.poll) if self.jobs.busy else None
+
+    def draw(self, event=None):
+        canvas = self.preview
+        canvas.delete('all')
+        w, h = canvas.winfo_width(), canvas.winfo_height() - 22
+        if self.result is None or min(w, h) < 1:
+            return
+        image, colors = self.result
+        factor = min(w / image.width, h / image.height)
+        size = max(1, round(image.width * factor)), max(1, round(image.height * factor))
+        self.photo = ImageTk.PhotoImage(image.resize(size, Image.Resampling.NEAREST), master=canvas)
+        canvas.create_image(w // 2, h // 2, image=self.photo)
+        canvas.create_rectangle(0, h, w, h + 6, fill=T.res(T.c('card')), outline='')
+        for i, color in enumerate(colors):
+            canvas.create_rectangle(
+                i * w / len(colors),
+                h + 6,
+                (i + 1) * w / len(colors),
+                h + 22,
+                fill='#%02x%02x%02x' % tuple(color),
+                outline='',
+            )
+
+    def close(self):
+        if self.timer is not None:
+            self.after_cancel(self.timer)
+        self.jobs.close()
+        super().close()
 
     def store(self, job, old=None, suggested=''):
         job = normalize(job)
@@ -154,7 +330,7 @@ class Presets(Dialog):
         self.store(self.app.current_recipe())
 
     def rename(self):
-        old = self.menu.get()
+        old = self.selected
         if old not in self.saved:
             raise ValueError('Apply a starting preset and save your own copy first.')
         self.store(self.saved[old], old)
@@ -166,12 +342,12 @@ class Presets(Dialog):
 
     def export(self):
         path = filedialog.asksaveasfilename(
-            parent=self, defaultextension='.json', initialfile=self.menu.get() + '.json'
+            parent=self, defaultextension='.json', initialfile=self.selected + '.json'
         )
         if path:
-            write_json_atomic(path, normalize(self.options[self.menu.get()]))
+            write_json_atomic(path, normalize(self.options[self.selected]))
             self.status.configure(text='Recipe exported')
 
     def apply(self):
-        self.app.apply_recipe(self.options[self.menu.get()])
+        self.app.apply_recipe(self.options[self.selected])
         self.close()

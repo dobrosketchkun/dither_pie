@@ -14,6 +14,9 @@
 
 ## Changes
 
+- Open images and videos directly from the empty canvas.
+- The gallery finishes its layout before appearing and renders only the
+  algorithms on screen. Draft sheets still include all requested modes.
 - Settings and custom palettes use staged writes. Failed changes can be
   retried. Move aside or repair malformed files before saving again.
 - Still export, draft previews and large-image downsampling run in workers.

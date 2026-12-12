@@ -357,11 +357,11 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.main_frame.grid(row=1, column=2, sticky='nsew', padx=(6, 14), pady=14)
         self.main_frame.grid_rowconfigure(0, weight=1)
         self.main_frame.grid_columnconfigure(0, weight=1)
-        self.image_viewer = ImageCanvas(self.main_frame, on_zoom_change=self._zoom_changed)
+        self.image_viewer = ImageCanvas(self.main_frame, on_zoom_change=self._zoom_changed,
+            on_open=lambda kind: self.load_image() if kind == 'image' else self.load_video())
         self.image_viewer.grid(row=0, column=0, sticky='nsew', padx=1, pady=1)
         self.view_seg = Segmented(self.main_frame, ['Original', 'Pixelized', 'Dithered'],
                                   command=self.show_view, seg_width=95)
-        self.view_seg.place(x=14, y=14)
         self.preview_feedback = ctk.CTkFrame(self.main_frame, fg_color=T.c('surface'),
             corner_radius=T.R_CTRL, border_width=1, border_color=T.c('border'))
         self.preview_feedback_label = Label(self.preview_feedback, 'Open an image or video',
@@ -370,7 +370,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.preview_activity = ctk.CTkProgressBar(self.preview_feedback, width=220, height=4,
             mode='indeterminate', progress_color=T.accent(), fg_color=T.c('border'))
         controls = ctk.CTkFrame(self.main_frame, fg_color=T.c('surface'))
-        controls.place(relx=.5, rely=1, y=-16, anchor='s')
+        self.view_controls = controls
         self.btn_fit = IconBtn(controls, 'fit', self.image_viewer.fit, tooltip='Fit (F)')
         self.btn_fit.pack(side='left')
         IconBtn(controls, 'zoom_out', lambda: self.image_viewer.zoom_by(1 / 1.25)).pack(side='left')
@@ -434,6 +434,9 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
             return
         self._draft_visible = False
         self.display_state = state
+        if not self.view_seg.winfo_manager():
+            self.view_seg.place(x=14, y=14)
+            self.view_controls.place(relx=.5, rely=1, y=-16, anchor='s')
         self.view_seg.set(name)
         self.image_viewer.set_image(image, fit=fit)
         self._update_comparison()

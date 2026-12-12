@@ -8,8 +8,10 @@ class Dialog(winchrome.StableTitlebar, ctk.CTkToplevel):
     """Frameless-feeling dialog: own header row, body area, footer actions."""
 
     def __init__(self, parent, title: str, icon: str = None,
-                 size=(520, 420), resizable=False):
+                 size=(520, 420), resizable=False, staged=False):
         super().__init__(parent)
+        if staged:
+            self.withdraw()
         # The in-window header is the real title, so the native bar just
         # carries the app name instead of repeating it.
         self.title("Dither Pie")
@@ -55,9 +57,27 @@ class Dialog(winchrome.StableTitlebar, ctk.CTkToplevel):
         self.protocol("WM_DELETE_WINDOW", self.close)
         self._drag_from = None
         self._manual_drag = None
-        self._startup_ids = [self.after(60, self._center),
+        self._startup_ids = [] if staged else [self.after(60, self._center),
                              self.after(120, self.grab_set),
                              self.after(90, self._apply_chrome)]
+
+    def _show_staged(self):
+        # Windows must have an HWND before the caption can be removed. Finish
+        # that frame change and lay out the client area while still transparent.
+        if winchrome.IS_WINDOWS:
+            self.attributes('-alpha', 0)
+        self.update_idletasks()
+        self.deiconify()
+        self.update_idletasks()
+        self._apply_chrome()
+        self._center()
+        self.update_idletasks()
+        if winchrome.IS_WINDOWS:
+            self.attributes('-alpha', 1)
+        if self.winfo_viewable():
+            self.grab_set()
+        else:
+            self._startup_ids.append(self.after(100, self.grab_set))
 
     def _apply_chrome(self):
         """Match the main window: drop the native caption, drag by the header."""

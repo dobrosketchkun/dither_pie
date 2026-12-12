@@ -194,7 +194,10 @@ keys to page through them. Zoom with the wheel and drag to pan all views.
 Double-click or press F to fit. Enable **Full resolution** to render visible
 modes using the original processing dimensions. **Apply** uses the mode
 above that pane. **Save sheet** includes favorites or all modes in draft
-view, and the visible modes in full-resolution view.
+view, and the visible modes in full-resolution view. Browsing renders only
+visible previews. Saving a draft sheet renders any missing previews in the
+background, so you can close the gallery while it finishes.
+
 **Processing history** keeps up to 24 recent results in memory within an
 estimated 192 MiB image budget. Restore a thumbnail and change a setting to
 branch, or select versions to compare and export as individual PNGs.

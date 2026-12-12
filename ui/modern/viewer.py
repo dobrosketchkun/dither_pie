@@ -41,7 +41,7 @@ class ImageCanvas(tk.Canvas):
     into a large image stays cheap.
     """
 
-    def __init__(self, master, on_zoom_change: Callable = None, **kw):
+    def __init__(self, master, on_zoom_change: Callable = None, on_open=None, **kw):
         super().__init__(master, highlightthickness=0, bd=0,
                          bg=T.res(T.c("canvas")), **kw)
         self.image_a: Optional[Image.Image] = None
@@ -55,6 +55,7 @@ class ImageCanvas(tk.Canvas):
         self.off_x = 0.0
         self.off_y = 0.0
 
+        self._on_open = on_open
         self._photo = None
         self._drag = None
         self._split_drag = False
@@ -329,19 +330,52 @@ class ImageCanvas(tk.Canvas):
                          font=(T.FONTS["_raw_ui"], 9, "bold"))
 
     def _draw_empty(self):
-        vw, vh = max(1, self.winfo_width()), max(1, self.winfo_height())
-        cx, cy = vw / 2, vh / 2
-        col = T.res(T.c("faint"))
-        box = 54
-        T.round_rect(self, cx - box, cy - box - 6, cx + box, cy + box - 6, 18,
-                     fill="", outline=col, width=2, dash=(6, 6))
-        self.create_text(cx, cy - 18, text=T.ICON["image"],
-                         fill=col, font=("Segoe Fluent Icons", 30))
-        self.create_text(cx, cy + 22, text="Open an image or video",
-                         fill=T.res(T.c("dim")),
-                         font=(T.FONTS["_raw_ui"], 12, "bold"))
-        self.create_text(cx, cy + 44, text="Use the Source panel or press Ctrl+O",
-                         fill=col, font=(T.FONTS["_raw_ui"], 10))
+        cx, cy = self.winfo_width() // 2, self.winfo_height() // 2
+        bg, ink = T.res(T.c('canvas')), T.res(T.c('text'))
+        # Whole pixel steps keep the sun and shaded slopes crisp.
+        rows = (
+            '                              ',
+            '                    oooo      ',
+            '                   oooooo     ',
+            '           #       oooooo     ',
+            '          .##      oooooo     ',
+            '    .    . ###  .   oooo   .  ',
+            '        . .####          +    ',
+            '  .    . .+#####   .    +++  .',
+            '      . .++######      ++.++  ',
+            '   + . .+.+#######  . ++.++++ ',
+            '  +++ .+.++########  ++.++++++',
+            ' +++.+.++++#########++.+++++++',
+            '+++.++.++++##########++++#####',
+            '##.++.+++++##########+########',
+            '#####++++++###################',
+            '#########++###################',
+        )
+        palette = {' ': bg, '.': T.mix(bg, ink, .27), '+': T.mix(bg, ink, .56),
+                   '#': ink, 'o': T.res(T.accent())}
+        rgb = {k: tuple(bytes.fromhex(v[1:])) for k, v in palette.items()}
+        icon = Image.new('RGB', (30, 16))
+        icon.putdata([rgb[c] for row in rows for c in row])
+        self._photo = ImageTk.PhotoImage(icon.resize((180, 96), Image.Resampling.NEAREST), master=self)
+        self.create_image(cx, cy - 82, image=self._photo, tags='landscape')
+        family = T.FONTS['_raw_ui']
+        self.create_text(cx, cy, text='Drop an image or video here', fill=ink,
+                         font=(family, -21, 'bold'), tags='empty-title')
+        self.create_text(cx, cy + 30, text='Or press Ctrl+V to paste an image',
+                         fill=T.mix(bg, ink, .72), font=(family, -14), tags='empty-hint')
+        for x, action, label, fill, text in (
+                (cx - 78, 'image', 'Open image', ink, bg),
+                (cx + 78, 'video', 'Open video', T.res(T.c('card')), ink)):
+            tag = 'open-' + action
+            T.round_rect(self, x - 72, cy + 59, x + 72, cy + 101, 8, fill=fill, outline='', tags=tag)
+            self.create_text(x, cy + 80, text=label, fill=text, font=(family, -14, 'bold'), tags=tag)
+
+    def _empty_action(self, event):
+        for action in ('image', 'video'):
+            box = self.bbox('open-' + action)
+            if box and box[0] <= event.x <= box[2] and box[1] <= event.y <= box[3]:
+                return action
+        return None
 
     # -- interaction -----------------------------------------------------
 
@@ -351,7 +385,9 @@ class ImageCanvas(tk.Canvas):
         return abs(x - self.winfo_width() * self.split) <= 14
 
     def _hover(self, e):
-        if self._near_split(e.x, e.y):
+        if self.image_a is None and self._empty_action(e):
+            self.configure(cursor="hand2")
+        elif self._near_split(e.x, e.y):
             self.configure(cursor="sb_h_double_arrow")
         elif self.image_a is not None:
             self.configure(cursor="fleur")
@@ -359,6 +395,11 @@ class ImageCanvas(tk.Canvas):
             self.configure(cursor="")
 
     def _press(self, e):
+        if self.image_a is None:
+            action = self._empty_action(e)
+            if action and self._on_open:
+                self._on_open(action)
+            return
         if self._near_split(e.x, e.y):
             self._split_drag = True
             return

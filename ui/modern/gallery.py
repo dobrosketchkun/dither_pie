@@ -48,6 +48,13 @@ def viewport(size, area, zoom, center):
     return (box[0][0], box[1][0], box[0][1], box[1][1]), tuple(extent), tuple(origin)
 
 
+def draft_source(source):
+    if max(source.size) <= 320:
+        return source
+    from PIL import ImageOps
+    return ImageOps.contain(source, (320, 320))
+
+
 class Pane:
     def __init__(self, gallery, index):
         self.gallery = gallery
@@ -170,7 +177,7 @@ class Pane:
 
 class ModeGallery(Dialog):
     def __init__(self, app):
-        super().__init__(app, 'Dithering algorithms', size=(1120, 790), resizable=True)
+        super().__init__(app, 'Dithering algorithms', size=(1120, 790), resizable=True, staged=True)
         self.app = app
         self.minsize(760, 490)
         self.area = winchrome.work_area(app) or (
@@ -237,7 +244,8 @@ class ModeGallery(Dialog):
         Btn(toolbar, '−', width=36, command=lambda: self.magnify(0.8)).pack(side='right', padx=4)
         self.stage = ctk.CTkFrame(self.body, fg_color='transparent')
         self.stage.grid(row=1, column=0, sticky='nsew')
-        self.panes = [Pane(self, i) for i in range(4)]
+        self.panes = []
+        self.opening = True
         self.status = Label(self.footer, '', 'small', justify='left', wraplength=340)
         self.status.grid(row=0, column=0, sticky='w')
         self.counter = Label(self.footer, '', 'strong', width=85)
@@ -252,6 +260,9 @@ class ModeGallery(Dialog):
         self.bind('<Right>', lambda _: self.page(1))
         self.bind('<Key-f>', lambda _: self.fit())
         self.page(0)
+        self._show_staged()
+        self.opening = False
+        self.schedule()
 
     def _center(self):
         self.update_idletasks()
@@ -271,17 +282,38 @@ class ModeGallery(Dialog):
         return [n for n in self.names if not self.favorites or n in self.favorites]
 
     def save_sheet(self):
-        items = self.selection()
-        if not items:
+        if self.app._export_jobs.busy:
+            self.status.configure(text="An export is already in progress")
             return
         path = filedialog.asksaveasfilename(
             parent=self, defaultextension='.png', initialfile='comparison.png'
         )
-        if path:
-            try:
-                save_image_atomic(sheet(items), path)
-            except (OSError, ValueError) as error:
-                self.status.configure(text=str(error))
+        if not path:
+            return
+        # Render missing drafts only for an explicit sheet export. The app
+        # owns the write so closing this dialog cannot interrupt the file.
+        items = dict(self.selection())
+        names = self.sheet_names()
+        source = self.source
+        request = getattr(self, 'request', None)
+        params = getattr(self, 'params', {})
+        small = self.small
+
+        def compute():
+            if len(items) < len(names):
+                colors = request.palette or generate_palette(source, request.palette_name, request.count)
+                sample = small or draft_source(source)
+                for name in names:
+                    if name not in items:
+                        mode = replace(request, mode=name, parameters=params.get(name, {}), palette=colors)
+                        items[name] = mode.render(sample)[0]
+            save_image_atomic(sheet([(name, items[name]) for name in names]), path)
+
+        self.status.configure(text='Saving sheet in background…')
+        def report(message):
+            if self.winfo_exists():
+                self.status.configure(text=message)
+        self.app._export_image(path, compute, report)
 
     def filter(self):
         if not self.favorites:
@@ -324,6 +356,8 @@ class ModeGallery(Dialog):
             self.stage.grid_rowconfigure(
                 i, weight=int(i == 0 or count > 2), uniform='rows' if i == 0 or count > 2 else ''
             )
+        while len(self.panes) < count:
+            self.panes.append(Pane(self, len(self.panes)))
         for i, pane in enumerate(self.panes):
             if i >= count:
                 pane.frame.grid_remove()
@@ -340,7 +374,8 @@ class ModeGallery(Dialog):
             + str(len(self.names))
         )
         self.redraw()
-        self.schedule()
+        if not self.opening:
+            self.schedule()
 
     def redraw(self):
         if self.paint is None:
@@ -399,19 +434,15 @@ class ModeGallery(Dialog):
             self.timer = self.after(25, self._poll)
 
     def schedule(self):
-        complete = len(self.selection()) == len(self.sheet_names())
-        self.save.configure(state='normal' if complete else 'disabled')
+        ready = len(self.selection()) == len(self.sheet_names())
+        self.save.configure(state='normal' if ready or not self.native.get() else 'disabled')
         if self.source is None:
             self.status.configure(text='Samples · wheel to zoom, drag to pan')
             return
         native = bool(self.native.get())
         store = self.detail if native else self.items
-        queue = (
-            self.visible
-            if native
-            else self.visible + [n for n in self.names if n in self.favorites] + self.names
-        )
-        name = next((n for n in queue if n not in store and n not in self.errors), None)
+        # Offscreen diffusion modes can monopolize Python for seconds.
+        name = next((n for n in self.visible if n not in store and n not in self.errors), None)
         label = 'Full resolution' if native else 'Drafts'
         self.status.configure(
             text=f'{label} · wheel to zoom, drag to pan'
@@ -424,11 +455,7 @@ class ModeGallery(Dialog):
 
         def compute():
             colors = request.palette or generate_palette(source, request.palette_name, request.count)
-            sample = small or source
-            if not native and small is None and max(source.size) > 320:
-                from PIL import ImageOps
-
-                sample = ImageOps.contain(source, (320, 320))
+            sample = source if native else small or draft_source(source)
             result = replace(request, palette=colors).render(source if native else sample)[0]
             return sample, colors, result
 

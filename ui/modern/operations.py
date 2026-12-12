@@ -444,16 +444,23 @@ class Operations:
                 output = image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST)
             save_image_atomic(output, path)
 
+        self._export_image(path, compute)
+
+    def _export_image(self, path, compute, report=None):
         def done(_):
             self.config.update_last_path('save', path)
             self._refresh_capabilities()
             self.set_status(f'Saved: {Path(path).name}')
+            if report:
+                report('Sheet saved')
             if self._close_after_export:
                 self._close_after_export = False
                 self._shutdown_requested = True
 
         def failed(error):
             self._close_after_export = False
+            if report:
+                report('Sheet export failed')
             self._error(error)
 
         self._export_jobs.submit(compute, done, failed)

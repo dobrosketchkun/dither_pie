@@ -70,6 +70,42 @@ class ModernGUITests(unittest.TestCase):
         self.load()
         self.assertEqual(app._selected_palette_colors(), ((255,255,255), (0,0,0)))
 
+    def test_empty_canvas_actions_and_spacing(self):
+        app = self.app
+        viewer = app.image_viewer
+        self.assertFalse(app.view_controls.winfo_ismapped())
+        boxes = [viewer.bbox(tag) for tag in ('landscape','empty-title','empty-hint','open-image')]
+        for upper, lower in zip(boxes,boxes[1:]):
+            self.assertLess(upper[3],lower[1])
+        for kind in ('image','video'):
+            x,y,right,bottom = viewer.bbox('open-'+kind)
+            with patch.object(app, 'load_'+kind) as open_file:
+                viewer.event_generate('<ButtonPress-1>',x=(x+right)//2,y=(y+bottom)//2)
+                open_file.assert_called_once()
+        self.load()
+        self.assertTrue(app.view_controls.winfo_ismapped())
+        self.assertFalse(viewer.find_withtag('open-image'))
+
+    def test_gallery_sheet_renders_missing_modes_on_demand(self):
+        self.load()
+        app = self.app
+        app.palette_var.set('Test')
+        gallery = ModeGallery(app)
+        self.assertTrue(gallery.winfo_viewable())
+        self.assertFalse(gallery._startup_ids)
+        until = time.monotonic()+30
+        while gallery.jobs.busy:
+            self.assertLess(time.monotonic(), until)
+            self.pump()
+        self.assertEqual(list(gallery.items), ['none', 'bayer'])
+        out = self.root/'full-sheet.png'
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(out)):
+            gallery.save_sheet()
+        gallery.close()
+        self.finish()
+        with Image.open(out) as result:
+            self.assertEqual(result.size, (960, 224*7))
+
     def test_live_gallery_history(self):
         from ui.modern.variations import Versions, sheet
         app = self.app
@@ -87,7 +123,8 @@ class ModernGUITests(unittest.TestCase):
         while gallery.jobs.busy:
             self.assertLess(time.monotonic(), until)
             self.pump()
-        self.assertEqual(len(gallery.items), len(DitherMode))
+        self.assertEqual(list(gallery.items), ['none', 'bayer'])
+        self.assertEqual(len(gallery.panes), 2)
         self.assertGreater(sheet(gallery.selection()).width, 0)
         self.pump(.25)
         a,b = gallery.panes[:2]

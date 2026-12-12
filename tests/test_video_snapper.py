@@ -12,9 +12,9 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from pixel_snapper import SnapSettings
-from video_snapper import VideoSnapPlan, analyze_video_snap, gif_info, is_animated_gif, _locked_grid
-from video_processor import VideoProcessor, _process_frame_image
+from ditherpie.pixel_snapper import SnapSettings
+from ditherpie.video_snapper import VideoSnapPlan, analyze_video_snap, gif_info, is_animated_gif, _locked_grid
+from ditherpie.video_processor import VideoProcessor, _process_frame_image
 
 
 def make_gif(path):
@@ -31,7 +31,7 @@ class ClipPlanTests(unittest.TestCase):
         y, x = np.indices((32, 32))
         source = Image.fromarray(np.stack((x * 4 + 30, y * 4 + 30, x + y + 30), axis=-1).astype(np.uint8))
         with patch.object(VideoProcessor, 'get_video_info', return_value={'frame_count': 1, 'fps': 30}), \
-                patch('video_snapper.read_clip_frame', return_value=source):
+                patch('ditherpie.video_snapper.read_clip_frame', return_value=source):
             plan = analyze_video_snap('gradient.mp4', SnapSettings(pixel_size=1))
             manual = analyze_video_snap('gradient.mp4', SnapSettings(num_colors=16, pixel_size=1))
         self.assertTrue(plan.preserve_colors)
@@ -48,7 +48,7 @@ class ClipPlanTests(unittest.TestCase):
         source = Image.new('RGB', (8, 8), (20, 30, 40))
         source.paste((50, 60, 70), (4, 0, 8, 8))
         with patch.object(VideoProcessor, 'get_video_info', return_value={'frame_count': 1, 'fps': 30}), \
-                patch('video_snapper.read_clip_frame', return_value=source):
+                patch('ditherpie.video_snapper.read_clip_frame', return_value=source):
             plan = analyze_video_snap('pixelart.mp4', SnapSettings(pixel_size=1))
         self.assertFalse(plan.preserve_colors)
         self.assertEqual(set(plan.palette), {(20, 30, 40), (50, 60, 70)})
@@ -88,7 +88,7 @@ class VideoSnapperTests(unittest.TestCase):
 
     def test_gif_preserves_all_timing_loop_palette_and_transparency(self):
         self.assertTrue(is_animated_gif(self.gif))
-        from processing_config import detect_mode
+        from ditherpie.processing_config import detect_mode
         self.assertEqual(detect_mode(self.gif), 'video')
         plan = analyze_video_snap(self.gif, SnapSettings(pixel_size=4))
         self.assertEqual(plan.output_size, (8, 6))
@@ -119,7 +119,7 @@ class VideoSnapperTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob('dither_*')), [])
 
     def test_optional_dithering_keeps_gif_timing_and_alpha(self):
-        from dithering_lib import ImageDitherer, DitherMode
+        from ditherpie.dithering_lib import ImageDitherer, DitherMode
         plan = analyze_video_snap(self.gif, SnapSettings(pixel_size=4))
         output = self.root / 'dithered.gif'
         ditherer = ImageDitherer(palette=[(0, 0, 0), (255, 255, 255)], dither_mode=DitherMode.NONE)
@@ -137,7 +137,7 @@ class VideoSnapperTests(unittest.TestCase):
             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', str(source)], check=True)
         output = self.root / 'out.mp4'
         plan = analyze_video_snap(source, SnapSettings(8, pixel_size=4))
-        with patch('video_snapper.analyze_video_snap', side_effect=AssertionError('Plan must be reused')):
+        with patch('ditherpie.video_snapper.analyze_video_snap', side_effect=AssertionError('Plan must be reused')):
             self.assertTrue(VideoProcessor(2).process_video_streaming(str(source), str(output), None, snapper_plan=plan))
         probe = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-show_streams', '-of', 'json', str(output)],
                                capture_output=True, text=True, check=True)
@@ -148,8 +148,8 @@ class VideoSnapperTests(unittest.TestCase):
         self.assertTrue(any(s['codec_type'] == 'audio' for s in streams))
 
     def test_cli_animated_gif_is_processed_without_dithering(self):
-        import dither_cli
-        from processing_config import validate_config
+        from ditherpie import dither_cli
+        from ditherpie.processing_config import validate_config
         output = self.root / 'cli.gif'
         config = validate_config({'input': str(self.gif), 'output': str(output),
             'pixelization': {'enabled': True, 'method': 'snapper', 'snapper': {'pixel_size': 4}},

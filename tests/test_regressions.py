@@ -14,9 +14,9 @@ from unittest.mock import Mock, patch
 import numpy as np
 from PIL import Image
 
-import dither_cli as cli
-from dithering_lib import DitherMode, ImageDitherer, ColorReducer
-from video_processor import pixelize_regular, _process_single_frame
+from ditherpie import dither_cli as cli
+from ditherpie.dithering_lib import DitherMode, ImageDitherer, ColorReducer
+from ditherpie.video_processor import pixelize_regular, _process_single_frame
 
 
 class ImageProcessingTests(unittest.TestCase):
@@ -159,7 +159,7 @@ class ConfigurationAndCLITests(unittest.TestCase):
 
 class NeuralCacheTests(unittest.TestCase):
     def test_failed_model_load_can_retry_and_success_is_reused(self):
-        from pixelization import NeuralPixelizer
+        from ditherpie.pixelization import NeuralPixelizer
         model = Mock()
         model.return_value.load.side_effect = [RuntimeError('missing weights'), None]
         with patch.dict(sys.modules, {'torch': Mock(), 'models.pixelization': Mock(Model=model)}), \

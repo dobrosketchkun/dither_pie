@@ -9,10 +9,10 @@ from tkinter import filedialog
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
-from dithering_lib import DitherMode
-from render_engine import generate_palette
+from ditherpie.dithering_lib import DitherMode
+from ditherpie.render_engine import generate_palette
 from ui.preview_jobs import LatestPreviewJob
-from utils import save_image_atomic
+from ditherpie.utils import save_image_atomic
 from . import theme as T, winchrome
 from .modal import Dialog
 from .variations import sheet

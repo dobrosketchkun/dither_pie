@@ -4,8 +4,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from config_manager import ConfigManager
-from utils import PaletteManager
+from ditherpie.config_manager import ConfigManager
+from ditherpie.utils import PaletteManager
 
 
 class StorageTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class StorageTests(unittest.TestCase):
             config.save()
         self.assertEqual(self.path.read_bytes(), original)
         config.set('defaults', 'num_colors', value=9)
-        with patch('json_store.os.replace', side_effect=PermissionError('locked')):
+        with patch('ditherpie.json_store.os.replace', side_effect=PermissionError('locked')):
             with self.assertRaises(OSError):
                 config.save()
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
@@ -34,7 +34,7 @@ class StorageTests(unittest.TestCase):
         manager = PaletteManager(self.path)
         manager.add_palette('A', ['#112233'])
         original = self.path.read_bytes()
-        with patch('json_store.os.replace', side_effect=PermissionError('locked')):
+        with patch('ditherpie.json_store.os.replace', side_effect=PermissionError('locked')):
             for action in (lambda: manager.add_palette('B', ['000000']),
                            lambda: manager.add_palette('A', ['abcdef']),
                            lambda: manager.remove_palette('A')):

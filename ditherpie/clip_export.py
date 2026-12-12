@@ -54,7 +54,7 @@ class Clip:
 
 
 def available_encoders():
-    from video_processor import _process_options
+    from ditherpie.video_processor import _process_options
 
     available = []
     for codec in ENCODERS:
@@ -88,7 +88,7 @@ def available_encoders():
 
 
 def frames(source, info):
-    from video_processor import _read_frame, _stop_process, _process_options
+    from ditherpie.video_processor import _read_frame, _stop_process, _process_options
 
     if 'durations' in info:
         with Image.open(source) as gif:

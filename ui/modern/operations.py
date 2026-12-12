@@ -4,11 +4,11 @@ from queue import Empty
 import random
 from tkinter import filedialog, messagebox
 
-from dithering_lib import DitherMode, PixelizeMethod
-from pixelization import NeuralPixelizer, pixelize_regular
+from ditherpie.dithering_lib import DitherMode, PixelizeMethod
+from ditherpie.pixelization import NeuralPixelizer, pixelize_regular
 from ui import clipboard
-from utils import alpha_save_filetypes, check_save_format, has_actual_transparency, save_image_atomic
-from video_processor import VideoProcessor
+from ditherpie.utils import alpha_save_filetypes, check_save_format, has_actual_transparency, save_image_atomic
+from ditherpie.video_processor import VideoProcessor
 from .processing import DitherRequest, GENERATED, read_image, read_video_frame
 
 
@@ -103,7 +103,7 @@ class Operations:
             self.dithered_image, self.last_palette = result
             self._rendered_request = request
             from .variations import Revision
-            from recipes import recipe
+            from ditherpie.recipes import recipe
             try:
                 scale = self.resize_multiplier_entry.get() if self.final_resize_var.get() else 1
                 settings = recipe(request, self._pixelize_spec, int(scale))
@@ -239,7 +239,7 @@ class Operations:
                 filetypes=[('Images', '*.png *.jpg *.jpeg *.webp *.gif *.bmp *.tiff'), ('All files', '*.*')])
         if path:
             if Path(path).suffix.lower() == '.gif':
-                from video_snapper import is_animated_gif
+                from ditherpie.video_snapper import is_animated_gif
                 if is_animated_gif(path):
                     self.load_video(path)
                     return

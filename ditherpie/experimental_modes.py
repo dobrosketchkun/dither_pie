@@ -6,7 +6,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, sobel
 from scipy.spatial import cKDTree
 
-from color_tools import coordinates
+from ditherpie.color_tools import coordinates
 
 
 RANK = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
@@ -138,7 +138,7 @@ class Strategy:
         if self.mode == 'dot_diffusion':
             return dot_diffusion(pixels, colors, image_size, mask)
         if self.mode == 'color_match':
-            from dithering_lib import DitherUtils
+            from ditherpie.dithering_lib import DitherUtils
 
             space = self.settings.get('space', 'OKLab')
 

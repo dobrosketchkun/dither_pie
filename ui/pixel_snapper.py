@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import messagebox
 import customtkinter as ctk
 
-from pixel_snapper import SnapSettings, snap_pixels, apply_snap_palette
+from ditherpie.pixel_snapper import SnapSettings, snap_pixels, apply_snap_palette
 from .snapper_color import SnapColorDialog
 from .snapper_preview import PreviewCamera, SyncedPreview
 from .preview_jobs import LatestPreviewJob
@@ -227,7 +227,7 @@ class SnapperContents:
         cached_plan = self._base_video_plan
         def compute():
             if self.video_path:
-                from video_snapper import analyze_video_snap
+                from ditherpie.video_snapper import analyze_video_snap
                 plan = (cached_plan if cached and cached[0] == settings and cached_plan is not None
                         else analyze_video_snap(self.video_path, settings))
                 base = plan.preview(self.source_image)

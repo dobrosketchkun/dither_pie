@@ -9,17 +9,17 @@ from scipy.spatial import cKDTree
 
 
 def process_gif(source, destination, ditherer, method, max_size, multiplier, snapper_plan, progress, clip=None):
-    from pixelization import pixelize_regular
+    from ditherpie.pixelization import pixelize_regular
     palette_plan = snapper_plan
     if palette_plan is None and ditherer is None:
-        from video_snapper import analyze_video_snap
-        from pixel_snapper import SnapSettings
+        from ditherpie.video_snapper import analyze_video_snap
+        from ditherpie.pixel_snapper import SnapSettings
         palette_plan = analyze_video_snap(source, SnapSettings(pixel_size=1),
             lambda f, text: progress(.05 * f, text))
     if palette_plan is not None:
         transparent = palette_plan.has_alpha
     else:
-        from video_snapper import gif_info
+        from ditherpie.video_snapper import gif_info
         transparent = gif_info(source)['has_alpha']
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,6 @@
 # Dither Pie CLI - Usage Guide
 
-Complete guide for using Dither Pie from the command line.
+Run these commands from the repository root, where `dither_pie.py` lives.
 
 ---
 
@@ -522,7 +522,7 @@ Some algorithms support parameters (e.g., Bayer matrix selection):
 }
 ```
 
-See `dithering_lib.py` for available parameters per algorithm.
+See `ditherpie/dithering_lib.py` for available parameters per algorithm.
 
 IGN parameters example:
 ```json

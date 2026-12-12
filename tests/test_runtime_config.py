@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from runtime_config import configure_windows_cpu_detection, windows_physical_cpu_count
+from ditherpie.runtime_config import configure_windows_cpu_detection, windows_physical_cpu_count
 
 
 @unittest.skipUnless(sys.platform == 'win32', 'Windows CPU API')

@@ -9,8 +9,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict
 
-from dithering_lib import DitherMode, PixelizeMethod, PaletteSource
-from utils import PaletteManager
+from ditherpie.dithering_lib import DitherMode, PixelizeMethod, PaletteSource
+from ditherpie.utils import PaletteManager
 
 # ==================== Config Schema & Validation ====================
 
@@ -93,7 +93,7 @@ def validate_config(config: Dict[str, Any], config_path: Path, skip_input_check:
     _normalize_integer(resize, 'multiplier', 'final_resize.multiplier', 1, errors)
 
     if pix['method'] == PixelizeMethod.SNAPPER.value:
-        from pixel_snapper import SnapSettings
+        from ditherpie.pixel_snapper import SnapSettings
         snap = pix.setdefault('snapper', {})
         if not isinstance(snap, dict):
             errors.append("'pixelization.snapper' must be an object/dictionary")
@@ -134,13 +134,13 @@ def validate_config(config: Dict[str, Any], config_path: Path, skip_input_check:
                                     "\n".join(f"  - {error}" for error in errors))
 
     if 'clip' in config:
-        from clip_export import Clip
+        from ditherpie.clip_export import Clip
         try:
             Clip(**config['clip'])
         except (ValueError, TypeError) as error:
             raise ConfigValidationError(f'Invalid clip settings: {error}') from error
     if 'recipe_version' in config:
-        from recipes import validate_recipe
+        from ditherpie.recipes import validate_recipe
         validate_recipe(config)
 
     for name in ('input', 'output'):
@@ -199,7 +199,7 @@ def detect_mode(input_path: Path) -> str:
     # Check file extension
     ext = input_path.suffix.lower()
     if ext == '.gif':
-        from video_snapper import is_animated_gif
+        from ditherpie.video_snapper import is_animated_gif
         if is_animated_gif(input_path):
             return 'video'
     

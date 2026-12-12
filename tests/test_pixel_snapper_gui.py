@@ -10,17 +10,17 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from config_manager import ConfigManager
+from ditherpie.config_manager import ConfigManager
 from ui.modern.app import ModernApp
 from ui.modern.pixel_snapper import ModernPixelSnapperDialog
 from ui.snapper_color import SnapColorDialog
-from utils import PaletteManager
+from ditherpie.utils import PaletteManager
 
 
 class SnapperGUITests(unittest.TestCase):
     def test_full_color_video_palette_edit_and_reset_wait_for_preview(self):
-        from pixel_snapper import SnapSettings
-        from video_snapper import VideoSnapPlan
+        from ditherpie.pixel_snapper import SnapSettings
+        from ditherpie.video_snapper import VideoSnapPlan
         def scenario(app, errors):
             source = app.current_image
             plan = VideoSnapPlan(source.size, tuple(range(0, source.width + 1, 4)),
@@ -28,7 +28,7 @@ class SnapperGUITests(unittest.TestCase):
                                  ((20, 60, 90), (200, 50, 80)), SnapSettings(pixel_size=4),
                                  preserve_colors=True)
             dialog_type = ModernPixelSnapperDialog
-            with patch('video_snapper.analyze_video_snap', return_value=plan):
+            with patch('ditherpie.video_snapper.analyze_video_snap', return_value=plan):
                 dialog = dialog_type(app, source, config=app.config, video_path='gradient.mp4')
                 self.finish_dialog(app, dialog)
             self.assertTrue(dialog._preview_video_plan.preserve_colors)
@@ -51,7 +51,7 @@ class SnapperGUITests(unittest.TestCase):
 
     def test_animated_gif_snapper_preview_and_export(self):
         from test_video_snapper import make_gif
-        from video_snapper import gif_info
+        from ditherpie.video_snapper import gif_info
         def scenario(app, errors):
             source = Path(app.config.config_file).parent / 'animation.gif'
             make_gif(source)

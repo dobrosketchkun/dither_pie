@@ -8,7 +8,7 @@ import os
 from copy import deepcopy
 from typing import Any, Optional, Dict
 from pathlib import Path
-from json_store import check_writable_after_load, write_json_atomic
+from ditherpie.json_store import check_writable_after_load, write_json_atomic
 
 __all__ = [
     'ConfigManager',

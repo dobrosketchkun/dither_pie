@@ -4,9 +4,9 @@ from colorsys import rgb_to_hsv
 from tkinter import colorchooser, filedialog, simpledialog
 import customtkinter as ctk
 import numpy as np
-from color_tools import load_colors, save_colors, usage, coordinates
-from recipes import EMBEDDED
-from render_engine import generate_palette
+from ditherpie.color_tools import load_colors, save_colors, usage, coordinates
+from ditherpie.recipes import EMBEDDED
+from ditherpie.render_engine import generate_palette
 from ui.preview_jobs import LatestPreviewJob
 from .modal import Dialog
 from .widgets import Btn, Label

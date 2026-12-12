@@ -13,9 +13,9 @@ import tempfile
 from typing import Optional, Callable, Tuple
 
 from PIL import Image
-from dithering_lib import ImageDitherer, PixelizeMethod
+from ditherpie.dithering_lib import ImageDitherer, PixelizeMethod
 # Compatibility exports for existing callers.
-from pixelization import NeuralPixelizer, pixelize_regular
+from ditherpie.pixelization import NeuralPixelizer, pixelize_regular
 
 __all__ = ['VideoProcessor', 'NeuralPixelizer', 'pixelize_regular']
 
@@ -36,7 +36,7 @@ class VideoProcessor:
     def get_video_info(self, video_path: str) -> dict:
         """Read named ffprobe fields; never invent dimensions or a frame rate."""
         if Path(video_path).suffix.lower() == '.gif':
-            from video_snapper import gif_info
+            from ditherpie.video_snapper import gif_info
             return gif_info(video_path)
         command = [
             'ffprobe', '-v', 'error', '-select_streams', 'v:0',
@@ -76,7 +76,7 @@ class VideoProcessor:
             source, destination = Path(input_path).resolve(), Path(output_path).resolve()
             if source == destination:
                 raise ValueError('Input and output video paths must differ')
-            from clip_export import Clip
+            from ditherpie.clip_export import Clip
             clip = clip or Clip()
             info = self.get_video_info(str(source))
             size = (info['width'], info['height'])
@@ -90,7 +90,7 @@ class VideoProcessor:
                 raise ValueError(f'Unknown pixelization method: {method}')
             if method == PixelizeMethod.SNAPPER.value:
                 if snapper_plan is None:
-                    from video_snapper import analyze_video_snap
+                    from ditherpie.video_snapper import analyze_video_snap
                     snapper_plan = analyze_video_snap(str(source), snapper_settings,
                         lambda f, text: self._report_progress(.01 + .08 * f, text))
                 if tuple(snapper_plan.source_size) != size:
@@ -98,7 +98,7 @@ class VideoProcessor:
             if destination.suffix.lower() == '.gif':
                 if source.suffix.lower() != '.gif':
                     raise ValueError('GIF export currently requires an animated GIF source')
-                from gif_processor import process_gif
+                from ditherpie.gif_processor import process_gif
                 return process_gif(source, destination, ditherer, method, max_size,
                                    final_resize_multiplier, snapper_plan, self._report_progress, clip)
             if method == PixelizeMethod.NEURAL.value and input_mode == 'RGBA':
@@ -106,7 +106,7 @@ class VideoProcessor:
             neural = NeuralPixelizer() if method == PixelizeMethod.NEURAL.value else None
             destination.parent.mkdir(parents=True, exist_ok=True)
             if destination.suffix.lower() in ('.frames','.webp','.apng'):
-                from clip_export import export
+                from ditherpie.clip_export import export
                 def render(image, index):
                     if isinstance(ditherer, ImageDitherer):
                         ditherer.frame_index = index
@@ -335,7 +335,7 @@ _FRAME_SETTINGS = None
 def _init_frame_worker(size, output_size, ditherer, method, max_size, multiplier,
                        snapper_plan=None, input_mode='RGB', pool_size=1):
     global _FRAME_SETTINGS
-    import dithering_lib
+    from ditherpie import dithering_lib
     dithering_lib._query_thread_limit = max(1, (os.cpu_count() or 1) // pool_size)
     _FRAME_SETTINGS = (size, output_size, ditherer, method, max_size, multiplier, snapper_plan, input_mode)
 

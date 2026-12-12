@@ -25,8 +25,8 @@ def plan(paths, folder, suffix):
 
 
 def process(jobs, recipe, stop, log):
-    from dither_cli import process_single_image
-    from processing_config import validate_config
+    from ditherpie.dither_cli import process_single_image
+    from ditherpie.processing_config import validate_config
 
     failures = []
     for index, (source, target) in enumerate(jobs, 1):

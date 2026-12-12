@@ -13,14 +13,14 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from config_manager import ConfigManager
-from dithering_lib import DitherMode
+from ditherpie.config_manager import ConfigManager
+from ditherpie.dithering_lib import DitherMode
 from ui.modern.app import ModernApp, Preferences
 from ui.modern.dialogs import ModeGallery, CommandPalette
 from ui.modern.processing import DitherRequest
 from ui.modern.editor import ModernPixelizationEditor
-from utils import PaletteManager
-from video_processor import VideoProcessor
+from ditherpie.utils import PaletteManager
+from ditherpie.video_processor import VideoProcessor
 
 
 class ModernGUITests(unittest.TestCase):
@@ -134,7 +134,7 @@ class ModernGUITests(unittest.TestCase):
         self.finish()
         original = app.dithered_image
         self.assertIsNotNone(original)
-        with patch('render_engine.DitherRequest.render', side_effect=AssertionError('cache miss')):
+        with patch('ditherpie.render_engine.DitherRequest.render', side_effect=AssertionError('cache miss')):
             app._on_apply_dithering()
             self.assertIs(app.dithered_image, original)
         gallery = ModeGallery(app)
@@ -294,10 +294,10 @@ class ModernGUITests(unittest.TestCase):
         self.assertEqual(app.history.entries[0].result[0].size, source.size)
 
     def test_recipe_roundtrip_gui_cli(self):
-        from recipes import starters
+        from ditherpie.recipes import starters
         from ui.modern.workflow import Presets
-        from processing_config import validate_config
-        from dither_cli import process_single_image
+        from ditherpie.processing_config import validate_config
+        from ditherpie.dither_cli import process_single_image
         app = self.app
         self.load()
         dialog = Presets(app)
@@ -502,7 +502,7 @@ class ModernGUITests(unittest.TestCase):
         self.assertEqual(field.get(), 33)
 
     def test_gallery_and_command_palette_use_real_actions(self):
-        with patch('dithering_lib.ImageDitherer.apply_dithering', side_effect=AssertionError('Gallery must be pre-rendered')):
+        with patch('ditherpie.dithering_lib.ImageDitherer.apply_dithering', side_effect=AssertionError('Gallery must be pre-rendered')):
             gallery = ModeGallery(self.app)
         self.assertEqual(len(gallery.items), len(list(DitherMode)))
         gallery._choose(DitherMode.NONE.value)

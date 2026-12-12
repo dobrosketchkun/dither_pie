@@ -11,8 +11,8 @@ from typing import List, Tuple, Dict, Optional
 from PIL import Image
 import numpy as np
 
-from json_store import check_writable_after_load, write_json_atomic
-from dithering_lib import (
+from ditherpie.json_store import check_writable_after_load, write_json_atomic
+from ditherpie.dithering_lib import (
     ALPHA_CAPABLE_FORMATS,
     has_actual_transparency,
     image_has_alpha_channel,

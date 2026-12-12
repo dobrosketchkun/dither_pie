@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from dithering_lib import ColorReducer, DitherMode, ImageDitherer
+from ditherpie.dithering_lib import ColorReducer, DitherMode, ImageDitherer
 
 
 class GammaTests(unittest.TestCase):

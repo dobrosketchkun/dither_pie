@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from dithering_lib import ColorReducer, DitherMode, ImageDitherer
-from utils import split_alpha
+from ditherpie.dithering_lib import ColorReducer, DitherMode, ImageDitherer
+from ditherpie.utils import split_alpha
 
 
 GENERATED = ('Median Cut', 'K-means', 'Uniform')

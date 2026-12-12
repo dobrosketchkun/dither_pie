@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from config_manager import ConfigManager
+from ditherpie.config_manager import ConfigManager
 
 
 class PreferenceTests(unittest.TestCase):

@@ -22,7 +22,7 @@ class Model():
             # Load unwrapped state on the CPU before moving to the requested
             # device. Training checkpoints may include DataParallel prefixes.
             net = define_G(3, 3, 64, kind, 'instance', False, 'normal', 0.02)
-            from verify_models import verified_path
+            from models.verify_models import verified_path
             state = torch.load(verified_path(filename), weights_only=True, map_location='cpu')
             torch.nn.modules.utils.consume_prefix_in_state_dict_if_present(state, 'module.')
             net.load_state_dict(state)

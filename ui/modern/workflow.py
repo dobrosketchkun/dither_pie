@@ -8,10 +8,10 @@ import tkinter as tk
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
-from json_store import write_json_atomic
-from recipes import normalize, recipe, request_for, starters
-from pixelization import NeuralPixelizer, pixelize_regular
-from utils import has_actual_transparency
+from ditherpie.json_store import write_json_atomic
+from ditherpie.recipes import normalize, recipe, request_for, starters
+from ditherpie.pixelization import NeuralPixelizer, pixelize_regular
+from ditherpie.utils import has_actual_transparency
 from ui.preview_jobs import LatestPreviewJob
 from . import theme as T
 from .gallery import title

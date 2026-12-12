@@ -11,8 +11,8 @@ def smoke():
     from PIL import Image
     from ui.modern.app import ModernApp
     from ui.modern.dialogs import gallery_images, ModeGallery
-    from render_engine import DitherRequest
-    from dithering_lib import DitherMode
+    from ditherpie.render_engine import DitherRequest
+    from ditherpie.dithering_lib import DitherMode
 
     with tempfile.TemporaryDirectory() as folder:
         os.chdir(folder)
@@ -29,7 +29,7 @@ def smoke():
                 gallery.close()
                 assert app.tk.call('package', 'present', 'tkdnd')
                 source = Image.linear_gradient('L').resize((32, 32)).convert('RGB')
-                from render_engine import generate_palette
+                from ditherpie.render_engine import generate_palette
                 colors = tuple(generate_palette(source, 'K-means', 4))
                 for mode in DitherMode:
                     image, _ = DitherRequest(mode.value, 4, False, 'Embedded', colors, {}).render(source)

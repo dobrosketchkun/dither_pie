@@ -9,14 +9,14 @@ from unittest.mock import patch
 
 from PIL import Image
 
-import dither_cli as cli
-from pixelization import pixelize_regular
-from processing_config import ConfigValidationError, validate_config
+from ditherpie import dither_cli as cli
+from ditherpie.pixelization import pixelize_regular
+from ditherpie.processing_config import ConfigValidationError, validate_config
 
 
 class OutputSafetyTests(unittest.TestCase):
     def test_failed_encode_preserves_existing_file(self):
-        from utils import save_image_atomic
+        from ditherpie.utils import save_image_atomic
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'existing.png'
             path.write_bytes(b'previous')

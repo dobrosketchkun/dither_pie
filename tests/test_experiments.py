@@ -7,31 +7,31 @@ from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
-from dithering_lib import DitherMode, ImageDitherer, generate_blue_noise
-from experimental_modes import void_cluster
-from processing_config import ConfigValidationError
-from recipes import normalize, starters
-from verify_models import verified_path
+from ditherpie.dithering_lib import DitherMode, ImageDitherer, generate_blue_noise
+from ditherpie.experimental_modes import void_cluster
+from ditherpie.processing_config import ConfigValidationError
+from ditherpie.recipes import normalize, starters
+from models.verify_models import verified_path
 
 
 class ExperimentTests(unittest.TestCase):
     def test_cpu_fallback(self):
-        from dithering_lib import _palette_query
+        from ditherpie.dithering_lib import _palette_query
         from scipy.spatial import KDTree
 
         points = np.full((512 * 512, 3), 127, dtype=np.float32)
         tree = KDTree([[0, 0, 0], [255, 255, 255]])
         with (
             patch.dict('os.environ', DITHER_PIE_CUDA='1'),
-            patch('cuda_palette.query', side_effect=ImportError),
+            patch('ditherpie.cuda_palette.query', side_effect=ImportError),
         ):
             _, ids = _palette_query(tree, points, 2)
         self.assertTrue((ids[:, 0] == 0).all())
 
     def test_documented_recipe_and_clip(self):
         import json
-        from dither_cli import process_single_image
-        from processing_config import validate_config
+        from ditherpie.dither_cli import process_single_image
+        from ditherpie.processing_config import validate_config
 
         path = Path(__file__).resolve().parents[1] / 'examples' / 'recipe_dmg.json'
         recipe = normalize(json.loads(path.read_text(encoding='utf-8')))

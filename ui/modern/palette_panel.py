@@ -4,7 +4,7 @@ from tkinter import filedialog, messagebox, simpledialog
 import secrets
 import customtkinter as ctk
 from ui.palettes import CustomPaletteCreator, PaletteImagePreviewDialog
-from utils import import_lospec_palette, rgb_to_hex
+from ditherpie.utils import import_lospec_palette, rgb_to_hex
 from . import theme as T
 from .library import LIBRARY_PALETTES
 from .processing import GENERATED, generate_palette, read_image
@@ -119,7 +119,7 @@ class PalettePanel:
         self._request_preview()
 
     def _palette_entries(self):
-        from recipes import EMBEDDED
+        from ditherpie.recipes import EMBEDDED
         saved = self.palette_mgr.list_palette_names()
         active = [(EMBEDDED, 'custom', self._embedded)] if getattr(self, '_embedded', None) else []
         return ([(name, 'generated', self._generated_palettes.get(name)) for name in GENERATED]

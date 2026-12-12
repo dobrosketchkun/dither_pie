@@ -12,7 +12,6 @@ __temp__/
 *.jpeg
 *.bmp
 *_backup.py
-dithering_lib.py
 *.mdc
 misc/old/
 !misc/based_video_v.mp4

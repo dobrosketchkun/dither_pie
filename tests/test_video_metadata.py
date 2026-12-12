@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from video_processor import VideoProcessor
+from ditherpie.video_processor import VideoProcessor
 
 
 class VideoMetadataTests(unittest.TestCase):
@@ -11,7 +11,7 @@ class VideoMetadataTests(unittest.TestCase):
         stream = dict(width=320, height=240, avg_frame_rate='30/1', r_frame_rate='60/1')
         stream.update(overrides)
         payload = {'streams': [stream], 'format': {'duration': '12.5'}}
-        with patch('video_processor.subprocess.run', return_value=SimpleNamespace(stdout=json.dumps(payload))) as run:
+        with patch('ditherpie.video_processor.subprocess.run', return_value=SimpleNamespace(stdout=json.dumps(payload))) as run:
             result = VideoProcessor().get_video_info('input.mp4')
             self.assertEqual(run.call_count, 1)
         return result
@@ -47,6 +47,6 @@ class VideoMetadataTests(unittest.TestCase):
         self.assertEqual((info['width'], info['height']), (240, 320))
 
     def test_no_video_stream_is_an_error(self):
-        with patch('video_processor.subprocess.run', return_value=SimpleNamespace(stdout='{"streams": []}')):
+        with patch('ditherpie.video_processor.subprocess.run', return_value=SimpleNamespace(stdout='{"streams": []}')):
             with self.assertRaisesRegex(ValueError, 'no video stream'):
                 VideoProcessor().get_video_info('audio.mp3')

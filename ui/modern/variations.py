@@ -6,7 +6,7 @@ from tkinter import filedialog
 from PIL import Image, ImageDraw, ImageOps
 import customtkinter as ctk
 
-from utils import save_image_atomic
+from ditherpie.utils import save_image_atomic
 from .modal import Dialog
 from .widgets import Btn, Label
 

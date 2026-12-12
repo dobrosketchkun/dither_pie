@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 
-from utils import save_image_atomic
+from ditherpie.utils import save_image_atomic
 
 
 def coordinates(rgb, space='OKLab'):

@@ -38,7 +38,7 @@ def gpu_test(report):
     pixels = rng.integers(0, 256, size=(1024 * 1024, 3)).astype('float32')
     colors = rng.integers(0, 256, size=(32, 3)).astype('float32')
     tree = cKDTree(colors)
-    from cuda_palette import optional_query
+    from ditherpie.cuda_palette import optional_query
 
     for k in (1, 2):
         for name in ('cpu', 'cuda'):
@@ -63,8 +63,8 @@ def gpu_test(report):
 
 def cancel_test(report, tmp):
     """Request cancellation while a worker pool is processing a frame batch."""
-    from video_processor import VideoProcessor
-    from dithering_lib import ImageDitherer, DitherMode
+    from ditherpie.video_processor import VideoProcessor
+    from ditherpie.dithering_lib import ImageDitherer, DitherMode
 
     source = tmp / 'input.mp4'
     target = tmp / 'output.mp4'
@@ -95,9 +95,9 @@ def cancel_test(report, tmp):
 
 def ui_test(report, tmp):
     from ui.modern.app import ModernApp
-    from config_manager import ConfigManager
-    from utils import PaletteManager
-    from video_processor import VideoProcessor
+    from ditherpie.config_manager import ConfigManager
+    from ditherpie.utils import PaletteManager
+    from ditherpie.video_processor import VideoProcessor
 
     with (
         patch('ui.modern.app.ConfigManager', return_value=ConfigManager(str(tmp / 'preferences.json'))),

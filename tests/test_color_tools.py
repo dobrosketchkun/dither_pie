@@ -3,7 +3,7 @@ import tempfile
 import unittest
 import numpy as np
 from PIL import Image
-from color_tools import coordinates, load_colors, save_colors, usage
+from ditherpie.color_tools import coordinates, load_colors, save_colors, usage
 from ui.modern.viewer import Pyramid
 
 
@@ -12,7 +12,7 @@ class ColorToolsTests(unittest.TestCase):
         from ui.modern.batch import plan, process
         from queue import SimpleQueue
         from threading import Event
-        from recipes import starters
+        from ditherpie.recipes import starters
 
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / 'sample.png'

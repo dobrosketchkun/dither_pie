@@ -42,7 +42,7 @@ class LaunchTests(unittest.TestCase):
     def test_cli_unchanged(self):
         cli = Mock()
         with patch.object(sys, 'argv', ['dither_pie.py', '--help']), \
-             patch.dict(sys.modules, {'dither_cli': types.SimpleNamespace(main=cli)}):
+             patch.dict(sys.modules, {'ditherpie.dither_cli': types.SimpleNamespace(main=cli)}):
             dither_pie.main()
         cli.assert_called_once_with()
 

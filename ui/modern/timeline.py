@@ -3,11 +3,11 @@
 import customtkinter as ctk
 from PIL import Image, ImageOps
 
-from clip_export import Clip, available_encoders
-from recipes import EMBEDDED
-from render_engine import generate_palette
+from ditherpie.clip_export import Clip, available_encoders
+from ditherpie.recipes import EMBEDDED
+from ditherpie.render_engine import generate_palette
 from ui.preview_jobs import LatestPreviewJob
-from video_processor import _process_frame_image
+from ditherpie.video_processor import _process_frame_image
 from .processing import read_video_frame
 from .modal import Dialog
 from .widgets import Btn, Label

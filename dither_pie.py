@@ -24,7 +24,7 @@ def main():
         launch_gui()
     else:
         # Arguments present - launch CLI
-        from dither_cli import main as cli_main
+        from ditherpie.dither_cli import main as cli_main
         cli_main()
 
 

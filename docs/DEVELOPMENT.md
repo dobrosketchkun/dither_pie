@@ -5,10 +5,9 @@ files and neural weights relative to the working directory.
 
 ## Environment and checks
 
-The refactoring baseline was verified with Python 3.10 in `general_env_1`:
+Activate an environment with the project dependencies and run the following checks.
 
 ```powershell
-conda activate general_env_1
 python -m unittest discover -s tests -v
 python -X utf8 dither_pie.py --help
 python dither_pie.py --example-config
@@ -38,16 +37,19 @@ it does not validate model weights or GPU behavior.
 | Module | Responsibility |
 | --- | --- |
 | `dither_pie.py` | Select CLI or GUI entry point |
-| `dither_cli.py` | Arguments, logging, batch orchestration, and CLI output |
-| `processing_config.py` | Load and validate processing jobs; detect input mode |
-| `config_manager.py` | Persistent GUI preferences and recent files |
-| `dithering_lib.py` | Dithering strategies, palette reduction, gamma, and alpha handling |
-| `pixelization.py` | Shared regular/neural pixelization used by images and video |
-| `pixel_snapper.py` | Still-image grid recovery, color reduction, and dominant-cell sampling |
+| `models/verify_models.py` | Check neural model weights with `python -m models.verify_models` |
+| `ditherpie/recipes.py` | Portable presets and recipe validation |
+| `ditherpie/render_engine.py` | Render requests and palette generation |
+| `ditherpie/dither_cli.py` | Arguments, logging, batch orchestration, and CLI output |
+| `ditherpie/processing_config.py` | Load and validate processing jobs; detect input mode |
+| `ditherpie/config_manager.py` | Persistent GUI preferences and recent files |
+| `ditherpie/dithering_lib.py` | Dithering strategies, palette reduction, gamma, and alpha handling |
+| `ditherpie/pixelization.py` | Shared regular/neural pixelization used by images and video |
+| `ditherpie/pixel_snapper.py` | Still-image grid recovery, color reduction, and dominant-cell sampling |
 | `ui/pixel_snapper.py` | Snapper settings and preview lifecycle |
-| `video_processor.py` | Frame processing, multiprocessing, and FFmpeg orchestration |
-| `video_snapper.py` | Clip-wide fractional grid/palette analysis and reusable frame plans |
-| `gif_processor.py` | Bounded GIF export with shared palettes, timing, looping, and transparency |
+| `ditherpie/video_processor.py` | Frame processing, multiprocessing, and FFmpeg orchestration |
+| `ditherpie/video_snapper.py` | Clip-wide fractional grid/palette analysis and reusable frame plans |
+| `ditherpie/gif_processor.py` | Bounded GIF export with shared palettes, timing, looping, and transparency |
 | `ui/modern/app.py` | Main window, application state and preferences |
 | `ui/modern/operations.py` | Background jobs and image/video export |
 | `ui/modern/palette_panel.py` | Palette browsing, import and swatch generation |
@@ -56,11 +58,15 @@ it does not validate model weights or GPU behavior.
 | `ui/palettes.py` | Palette widgets and palette creation dialogs |
 | `ui/modern/viewer.py` | Main canvas, zoom, pan and before/after comparison |
 | `ui/preview_jobs.py` | Latest-request preview scheduling, independent of Tk |
-| `utils.py` | Palette storage/import and file-format helpers |
+| `ditherpie/utils.py` | Palette storage/import and file-format helpers |
 
-The desktop has one implementation. `dither_pie_gui.py` is a launcher for existing shortcuts. Configuration
-functions remain importable from `dither_cli`, and pixelization helpers remain
-importable from `video_processor`. Prefer the dedicated modules in new code.
+Use `python dither_pie.py` for the desktop and add arguments for the CLI.
+Existing desktop shortcuts can also use `dither_pie_gui.py`.
+
+Scripts that imported processing modules from the repository root now need
+the `ditherpie.` prefix. For example, use `from ditherpie.dithering_lib import DitherMode`.
+Keep `ditherpie/__init__.py` lightweight so importing one module does not
+initialize the GUI or load optional neural dependencies.
 
 Processing-job configuration and GUI preferences are separate concerns: the former
 describes a requested operation, while the latter stores interface state and defaults.
@@ -102,4 +108,4 @@ case for each fix.
 Test on a real desktop for multi-monitor scaling and native window behavior.
 The automated video tests use a substitute for neural inference. Test real
 inference separately with PyTorch, torchvision and the two model files in the
-project root. See [the audit](docs/audit.md) for measurements and remaining work.
+project root. See [the audit](audit.md) for measurements and remaining work.

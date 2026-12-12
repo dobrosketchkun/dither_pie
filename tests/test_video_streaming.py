@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from dithering_lib import ImageDitherer
-from video_processor import VideoProcessor, _frame_batches, _read_frame
-import video_processor
+from ditherpie.dithering_lib import ImageDitherer
+from ditherpie.video_processor import VideoProcessor, _frame_batches, _read_frame
+from ditherpie import video_processor
 
 
 class FailsAfterFirstFrame:
@@ -73,7 +73,7 @@ class VideoStreamingTests(unittest.TestCase):
         progress = []
         processor = VideoProcessor(num_workers=2, progress_callback=lambda f, m: progress.append((f, m)))
         ditherer = ImageDitherer(palette=[(0, 0, 0), (255, 255, 255)])
-        with patch('video_processor.Pool', wraps=video_processor.Pool) as pool, \
+        with patch('ditherpie.video_processor.Pool', wraps=video_processor.Pool) as pool, \
              patch.object(Image.Image, 'save', side_effect=AssertionError('No PNG frame extraction')):
             self.assertTrue(processor.process_video_streaming(str(self.source), str(output), ditherer,
                             pixelize_func=('regular', 12), batch_size=2))
@@ -100,7 +100,7 @@ class VideoStreamingTests(unittest.TestCase):
             processes.append(process)
             return process
 
-        with patch('video_processor.subprocess.Popen', side_effect=start):
+        with patch('ditherpie.video_processor.subprocess.Popen', side_effect=start):
             success = VideoProcessor(num_workers=2).process_video_streaming(
                 str(self.source), str(output), FailsAfterFirstFrame(), batch_size=2)
         self.assertFalse(success)
@@ -135,7 +135,7 @@ class VideoStreamingTests(unittest.TestCase):
 
     def test_neural_path_reuses_one_model_without_worker_pool(self):
         output = self.root / 'neural_mock.mp4'
-        with patch('video_processor.NeuralPixelizer') as model, patch('video_processor.Pool') as pool:
+        with patch('ditherpie.video_processor.NeuralPixelizer') as model, patch('ditherpie.video_processor.Pool') as pool:
             model.return_value.pixelize.side_effect = lambda image, size: image.resize((16, 12))
             self.assertTrue(VideoProcessor(num_workers=2).process_video_streaming(
                 str(self.source), str(output), None, pixelize_func=('neural', 12), batch_size=2))

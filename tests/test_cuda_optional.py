@@ -6,13 +6,13 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from dithering_lib import DitherMode, ImageDitherer
+from ditherpie.dithering_lib import DitherMode, ImageDitherer
 
 
 @unittest.skipUnless(os.environ.get('DITHER_PIE_CUDA') == '1', 'optional CUDA palette test')
 class CudaPaletteTests(unittest.TestCase):
     def test_ordered_and_nearest_outputs_are_byte_identical(self):
-        import cuda_palette
+        from ditherpie import cuda_palette
         rng = np.random.default_rng(13)
         pixels = rng.integers(0, 256, (512, 512, 4), dtype=np.uint8)
         pixels[:20, :, :3] = 100

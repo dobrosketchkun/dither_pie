@@ -12,7 +12,7 @@ from typing import List, Tuple, Optional, Dict, Any
 from PIL import Image
 from scipy.spatial import KDTree
 from scipy.ndimage import uniform_filter, distance_transform_edt
-from runtime_config import configure_windows_cpu_detection
+from ditherpie.runtime_config import configure_windows_cpu_detection
 configure_windows_cpu_detection()
 
 try:
@@ -397,7 +397,7 @@ class BaseDitherStrategy:
 
 def _palette_query(tree, pixels, k):
     if len(pixels) >= 262144 and os.environ.get('DITHER_PIE_CUDA') == '1':
-        from cuda_palette import optional_query
+        from ditherpie.cuda_palette import optional_query
         result = optional_query(pixels, tree, k)
         if result is not None:
             return result
@@ -2142,7 +2142,7 @@ class ImageDitherer:
     def get_mode_parameters(mode: DitherMode) -> Optional[Dict[str, Any]]:
         """Get parameter metadata for a specific dithering mode."""
         if mode in EXTRA_MODES:
-            from experimental_modes import Strategy
+            from ditherpie.experimental_modes import Strategy
             return Strategy.schema(mode.value)
         strategy_map = {
             DitherMode.BAYER: BayerDitherStrategy,
@@ -2170,7 +2170,7 @@ class ImageDitherer:
         """Create the appropriate dithering strategy for the given mode."""
         # Map of modes to strategy classes
         if mode in EXTRA_MODES:
-            from experimental_modes import Strategy
+            from ditherpie.experimental_modes import Strategy
             return Strategy(mode.value, self.dither_params, self.use_gamma, getattr(self, 'frame_index', 0))
         strategy_classes = {
             DitherMode.NONE: NoDitherStrategy,

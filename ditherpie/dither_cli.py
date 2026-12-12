@@ -19,17 +19,17 @@ from rich.logging import RichHandler
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn
 
 # Local imports
-from dithering_lib import DitherMode, PixelizeMethod, PaletteSource
-from render_engine import DitherRequest, generate_palette
-from recipes import SOURCES
-from video_processor import VideoProcessor
-from clip_export import Clip
-from pixelization import NeuralPixelizer, pixelize_regular
-from processing_config import (
+from ditherpie.dithering_lib import DitherMode, PixelizeMethod, PaletteSource
+from ditherpie.render_engine import DitherRequest, generate_palette
+from ditherpie.recipes import SOURCES
+from ditherpie.video_processor import VideoProcessor
+from ditherpie.clip_export import Clip
+from ditherpie.pixelization import NeuralPixelizer, pixelize_regular
+from ditherpie.processing_config import (
     ConfigValidationError, validate_config, load_config, detect_mode,
     VALID_MODES, VALID_PIXELIZATION_METHODS, VALID_PALETTE_SOURCES, VALID_DITHER_MODES,
 )
-from utils import (
+from ditherpie.utils import (
     PaletteManager,
     has_actual_transparency,
     check_save_format,
@@ -267,7 +267,7 @@ def process_single_image(config: Dict[str, Any]) -> bool:
                 processed_image = pixelize_regular(image, max_size)
                 logger.info(f"[green]✓[/] Pixelized to {processed_image.size[0]}x{processed_image.size[1]}")
             elif method == PixelizeMethod.SNAPPER.value:
-                from pixel_snapper import SnapSettings, snap_pixels
+                from ditherpie.pixel_snapper import SnapSettings, snap_pixels
                 settings = SnapSettings(**config['pixelization'].get('snapper', {}))
                 result = snap_pixels(image, settings)
                 processed_image = result.image
@@ -368,8 +368,8 @@ def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[Neur
         snapper_plan = None
         if (config['pixelization']['enabled'] and
                 config['pixelization']['method'] == PixelizeMethod.SNAPPER.value):
-            from pixel_snapper import SnapSettings
-            from video_snapper import analyze_video_snap
+            from ditherpie.pixel_snapper import SnapSettings
+            from ditherpie.video_snapper import analyze_video_snap
             logger.info('Analyzing clip grid and shared palette...')
             snapper_plan = analyze_video_snap(str(input_path), SnapSettings(**config['pixelization'].get('snapper', {})))
 
@@ -387,7 +387,7 @@ def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[Neur
         if config['dithering']['enabled']:
             # GIF decoding must retain alpha. For video, pipe the first frame
             # directly instead of writing and reopening a temporary PNG.
-            from video_snapper import read_clip_frame
+            from ditherpie.video_snapper import read_clip_frame
             first_frame = read_clip_frame(input_path, video_info)
             if snapper_plan is not None:
                 first_frame = snapper_plan.render(first_frame)

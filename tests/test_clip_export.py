@@ -3,8 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 from PIL import Image
-from clip_export import Clip
-from video_processor import VideoProcessor
+from ditherpie.clip_export import Clip
+from ditherpie.video_processor import VideoProcessor
 
 
 class AnimationTests(unittest.TestCase):

@@ -115,7 +115,7 @@ Place in project root:
 
 The generator checkpoint contains the VGG feature weights. The reference image ships with Dither Pie.
 You can set `DITHER_PIE_WEIGHTS` to an existing model directory to avoid
-duplicate downloads. Run `python verify_models.py` to check both files.
+duplicate downloads. Run `python -m models.verify_models` to check both files.
 Neural loading verifies the SHA-256 hashes against the tested checkpoints.
 
 ### Optional CUDA palette queries
@@ -480,7 +480,7 @@ python dither_pie.py batch_settings.json my_images/
 # 4. Review results with summary statistics
 ```
 
-**For detailed CLI documentation, see `CLI_USAGE.md`**
+See the [CLI guide](docs/CLI_USAGE.md) for detailed usage.
 
 ### Example Configuration Files
 
@@ -623,21 +623,16 @@ Dither Pie remembers the settings for each mode when you close the window.
 ## 🔧 Technical Details
 
 ### Architecture
-```
-dither_pie.py          → Entry point (routes to GUI or CLI based on arguments)
-ui/modern/app.py       → Main window, controls and preferences
-ui/modern/operations.py → Image, preview and video jobs
-dither_cli.py          → CLI interface with Rich terminal output
-dithering_lib.py       → 12 dithering algorithms with configurable parameters
-video_processor.py     → Multi-core video processing with FFmpeg
-config_manager.py      → Persistent configuration with JSON storage
-ui/                    → Image views, palette dialogs, pixel editor, settings, and status widgets
-processing_config.py   -> Processing job validation and mode detection
-pixelization.py        → Shared regular and neural pixelization
-utils.py               → Palette management (generation, import, extraction)
-models/                → Neural pixelization models (PyTorch)
-examples/              → Example configuration files for CLI
-```
+
+| Path | Purpose |
+| --- | --- |
+| [dither_pie.py](dither_pie.py) | Launch the desktop app or run a CLI job |
+| [ditherpie/](ditherpie/) | CLI, processing settings, palettes, pixelization, dithering and video processing |
+| [ui/](ui/) | Desktop interface, editors and preview scheduling |
+| [models/](models/) | Neural pixelization and model verification |
+| [examples/](examples/) | Sample CLI configurations and recipes |
+| [tools/](tools/) | Benchmarks, gallery generation and Windows packaging |
+| [tests/](tests/) | Processing, CLI and desktop tests |
 
 ### Dependencies
 - **GUI**: customtkinter, tkinter
@@ -675,5 +670,5 @@ Neural pixelization models from:
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for module ownership, environment setup,
+See [the development guide](docs/DEVELOPMENT.md) for module ownership, environment setup,
 regression tests, and processing behavior.

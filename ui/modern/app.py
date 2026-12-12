@@ -8,11 +8,11 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
-from config_manager import ConfigManager
-from utils import PaletteManager
+from ditherpie.config_manager import ConfigManager
+from ditherpie.utils import PaletteManager
 from ui.app_icon import set_app_identity, set_app_icon
 from ui.windows_dpi import configure_dpi_lookup
-from dithering_lib import DitherMode, ImageDitherer
+from ditherpie.dithering_lib import DitherMode, ImageDitherer
 from ui.preview_jobs import LatestPreviewJob
 from . import theme as T, winchrome
 from .chrome import WindowChrome, RailButton, Logo

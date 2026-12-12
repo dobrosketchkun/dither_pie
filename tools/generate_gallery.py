@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import json
 from PIL import Image
-from dithering_lib import DitherMode, ImageDitherer
+from ditherpie.dithering_lib import DitherMode, ImageDitherer
 
 
 def main():

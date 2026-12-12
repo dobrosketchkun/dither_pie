@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from dithering_lib import DitherMode, ImageDitherer
-from processing_config import ConfigValidationError, validate_config
-from render_engine import GENERATED, DitherRequest
+from ditherpie.dithering_lib import DitherMode, ImageDitherer
+from ditherpie.processing_config import ConfigValidationError, validate_config
+from ditherpie.render_engine import GENERATED, DitherRequest
 
 SOURCES = dict(zip(GENERATED, ('median_cut', 'kmeans', 'uniform')))
 EMBEDDED = 'Active recipe colors'

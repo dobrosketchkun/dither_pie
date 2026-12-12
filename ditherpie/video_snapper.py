@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 
-from pixel_snapper import SnapSettings, SnapResult, _edge_profiles, _estimate_spacing, _quantize
+from ditherpie.pixel_snapper import SnapSettings, SnapResult, _edge_profiles, _estimate_spacing, _quantize
 
 
 def is_animated_gif(path):
@@ -162,7 +162,7 @@ def _locked_grid(frames, settings):
 
 def analyze_video_snap(path, settings=None, progress=None):
     """Analyze five frames once; GIF palettes additionally include all frames."""
-    from video_processor import VideoProcessor
+    from ditherpie.video_processor import VideoProcessor
     settings = settings or SnapSettings()
     progress = progress or (lambda fraction, text: None)
     info = VideoProcessor().get_video_info(path)

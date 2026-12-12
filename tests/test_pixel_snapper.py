@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from pixel_snapper import SnapSettings, snap_pixels, apply_snap_palette
+from ditherpie.pixel_snapper import SnapSettings, snap_pixels, apply_snap_palette
 
 
 def enlarged_sprite(widths=(4,) * 7, heights=(4,) * 5):
@@ -21,7 +21,7 @@ def enlarged_sprite(widths=(4,) * 7, heights=(4,) * 5):
 
 class SnapperTests(unittest.TestCase):
     def test_packed_colors_match_rgb_order_and_counts(self):
-        from pixel_snapper import _unique_rgb
+        from ditherpie.pixel_snapper import _unique_rgb
         rgb = np.array([[255, 0, 0], [0, 0, 1], [0, 2, 0], [255, 0, 0]], dtype=np.uint8)
         for data in (rgb, rgb[:0], rgb[::-1]):
             expected, counts = np.unique(data, axis=0, return_counts=True)
@@ -198,13 +198,13 @@ class SnapperTests(unittest.TestCase):
 
 class SnapperJobTests(unittest.TestCase):
     def setUp(self):
-        self.logger = patch('dither_cli.logger', logging.getLogger('snapper-tests'))
+        self.logger = patch('ditherpie.dither_cli.logger', logging.getLogger('snapper-tests'))
         self.logger.start()
         self.addCleanup(self.logger.stop)
 
     def test_cli_image_and_normalized_settings(self):
-        from processing_config import validate_config
-        from dither_cli import process_single_image, generate_output_filename
+        from ditherpie.processing_config import validate_config
+        from ditherpie.dither_cli import process_single_image, generate_output_filename
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, expected = enlarged_sprite()
@@ -222,7 +222,7 @@ class SnapperJobTests(unittest.TestCase):
             self.assertIn('snap_4px_16c_octree', generate_output_filename(root / 'in.png', config).name)
 
     def test_invalid_job_settings(self):
-        from processing_config import validate_config, ConfigValidationError
+        from ditherpie.processing_config import validate_config, ConfigValidationError
         for settings in ({'pixel_size': True}, {'pixel_size': 'nan'}, {'num_colors': 257},
                          {'quantizer': 'bad'}, {'unknown': 5}, []):
             with self.subTest(settings=settings), self.assertRaises(ConfigValidationError):
@@ -230,8 +230,8 @@ class SnapperJobTests(unittest.TestCase):
                                 Path('job.json'), skip_input_check=True)
 
     def test_null_job_color_count_is_automatic(self):
-        from processing_config import validate_config
-        from dither_cli import generate_output_filename
+        from ditherpie.processing_config import validate_config
+        from ditherpie.dither_cli import generate_output_filename
         config = validate_config({'pixelization': {'method': 'snapper', 'enabled': True,
                                                    'snapper': {'num_colors': None}}},
                                  Path('job.json'), skip_input_check=True)
@@ -239,7 +239,7 @@ class SnapperJobTests(unittest.TestCase):
         self.assertIn('auto-colors', generate_output_filename(Path('in.png'), config).name)
 
     def test_invalid_video_fails_instead_of_silently_skipping_snapper(self):
-        from dither_cli import process_single_video
+        from ditherpie.dither_cli import process_single_video
         config = {'input': 'missing.mp4', 'output': 'out.mp4',
                   'pixelization': {'enabled': True, 'method': 'snapper'}}
         self.assertFalse(process_single_video(config))

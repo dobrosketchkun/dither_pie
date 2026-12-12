@@ -97,6 +97,7 @@ class RecentFileButton(Btn):
     """Fit filenames intentionally, retaining both ends and the extension."""
     def __init__(self, master, path, command):
         from pathlib import Path
+        self.path = path
         self.filename = Path(path).name
         super().__init__(master, self.filename, command=command, width=1,
                          anchor='w')
@@ -108,16 +109,17 @@ class RecentFileButton(Btn):
         budget = max(20, self.winfo_width() / self._get_widget_scaling() - 28)
         text = self.filename
         if self._font.measure(text) > budget:
-            count = len(text) - 1
-            while count > 2:
+            low, high = 3, len(text) - 1
+            text = '…'
+            while low <= high:
+                count = (low + high) // 2
                 left = (count + 1) // 2
-                candidate = text[:left] + '…' + text[-(count - left):]
+                candidate = self.filename[:left] + '…' + self.filename[-(count - left):]
                 if self._font.measure(candidate) <= budget:
                     text = candidate
-                    break
-                count -= 1
-            else:
-                text = '…'
+                    low = count + 1
+                else:
+                    high = count - 1
         if self.cget('text') != text:
             self.configure(text=text)
 
@@ -502,114 +504,76 @@ def hexc(col) -> str:
     return "#%02x%02x%02x" % tuple(int(v) for v in col[:3])
 
 
-class SwatchStrip(tk.Canvas):
-    """Continuous rounded bar of palette colors."""
+class PaletteCard(ctk.CTkFrame):
+    """One drawing surface per row instead of a window for every label."""
 
-    def __init__(self, master, colors: Sequence[Tuple[int, int, int]],
-                 width=200, height=18, radius=5, bg_token=None, **kw):
-        self._bg_token = bg_token or T.c("card")
-        super().__init__(master, width=width, height=height,
-                         highlightthickness=0, bd=0,
-                         bg=T.res(self._bg_token), **kw)
-        self._colors = list(colors)
-        self._radius = radius
-        self.bind("<Configure>", lambda e: self.redraw())
-        self.redraw()
+    def __init__(self, master, name, colors, badge, command, placeholder='No colors'):
+        super().__init__(master, corner_radius=T.R_CARD, height=68, width=1,
+                         fg_color=T.c("card_alt"), border_width=1, border_color=T.c("border"))
+        self.name = name
+        self.badge = badge
+        self._selected = False
+        self._colors = colors
+        self._placeholder = placeholder
+        self._surface = tk.Canvas(self, highlightthickness=0, bd=0, bg=T.res(T.c("card_alt")))
+        self._surface.place(relx=.5, rely=.5, relwidth=.94, relheight=.88, anchor='center')
+        self._surface.bind('<Configure>', lambda _: self.redraw())
+        for target in (self, self._surface):
+            target.bind('<Button-1>', lambda _: command(name))
+            target.bind('<Enter>', lambda _: self._hover(True), add='+')
+            target.bind('<Leave>', lambda _: self._hover(False), add='+')
 
-    def set_colors(self, colors):
-        self._colors = list(colors)
-        self.redraw()
+    def _hover(self, on):
+        if not self._selected:
+            self.configure(border_color=T.c("border_hi" if on else "border"))
 
-    def set_bg_token(self, token):
-        self._bg_token = token
-        self.redraw()
+    def set_selected(self, on):
+        if self._selected != on:
+            self._selected = on
+            self.configure(border_color=T.accent() if on else T.c("border"),
+                           fg_color=T.accent_soft() if on else T.c("card_alt"))
+            self.redraw()
+
+    def update_swatches(self, colors, placeholder):
+        if self._colors != colors or self._placeholder != placeholder:
+            self._colors = colors
+            self._placeholder = placeholder
+            self.redraw()
 
     def redraw(self):
-        self.delete("all")
-        bg = T.res(self._bg_token)
-        self.configure(bg=bg)
-        w = self.winfo_width() or int(self["width"])
-        h = self.winfo_height() or int(self["height"])
-        n = max(1, len(self._colors))
-        for i, col in enumerate(self._colors):
-            x0 = i * w / n
-            x1 = (i + 1) * w / n
-            self.create_rectangle(x0, 0, x1 + 1, h, fill=hexc(col), outline="")
-        # Punch the four corners back out to the parent color so the row of
-        # hard-edged slices reads as one rounded bar.
-        r = self._radius
-        for cx, cy, sx, sy in ((0, 0, 1, 1), (w, 0, -1, 1),
-                               (0, h, 1, -1), (w, h, -1, -1)):
-            pts = [cx, cy]
+        canvas = self._surface
+        w, h = canvas.winfo_width(), canvas.winfo_height()
+        if w <= 1 or h <= 1:
+            return
+        bg = T.res(T.accent_soft() if self._selected else T.c("card_alt"))
+        canvas.configure(bg=bg)
+        canvas.delete('all')
+        meta = f'{len(self._colors)} colors' if self._colors else self._placeholder
+        canvas.create_text(2, h * .17, anchor='w', text=self.name, fill=T.res(T.c("text")),
+                           font=self._apply_font_scaling(T.f('strong')))
+        canvas.create_text(2, h * .44, anchor='w', text=f'{self.badge} · {meta}',
+                           fill=T.res(T.c("dim")), font=self._apply_font_scaling(T.f('tiny')))
+        if self._selected:
+            canvas.create_text(w - 2, h * .2, anchor='e', text=T.ICON['check_c'],
+                               font=(T.FONTS['_icon_family'], -round(h * .25)),
+                               fill=T.res(T.accent_text()))
+        if not self._colors:
+            return
+        top, bottom = round(h * .67), h - 2
+        step = w / len(self._colors)
+        for i, color in enumerate(self._colors):
+            canvas.create_rectangle(i * step, top, (i + 1) * step + 1, bottom,
+                                    fill=hexc(color), outline='')
+        # Clip the four outside corners of the continuous swatch strip.
+        r = (bottom - top) * .3
+        for x, y, dx, dy in ((0, top, 1, 1), (w, top, -1, 1),
+                             (0, bottom, 1, -1), (w, bottom, -1, -1)):
+            points = [x, y]
             for k in range(9):
-                a = math.pi / 2 * k / 8
-                pts += [cx + sx * r * (1 - math.sin(a)),
-                        cy + sy * r * (1 - math.cos(a))]
-            self.create_polygon(pts, fill=bg, outline="")
-
-
-class PaletteCard(ctk.CTkFrame):
-    """Selectable palette row: name, count, source badge, swatches."""
-
-    def __init__(self, master, name: str, colors, badge: str = None,
-                 command: Callable = None, placeholder='No colors', **kw):
-        super().__init__(master, corner_radius=T.R_CARD,
-                         fg_color=T.c("card_alt"), border_width=1,
-                         border_color=T.c("border"), **kw)
-        self.name = name
-        self._cmd = command
-        self.grid_columnconfigure(0, weight=1)
-
-        head = ctk.CTkFrame(self, fg_color="transparent")
-        head.grid(row=0, column=0, sticky="ew", padx=10, pady=(6, 0))
-        head.grid_columnconfigure(0, weight=1)
-        Label(head, name, "strong", height=18).grid(row=0, column=0, sticky="w")
-        meta = "%d colors" % len(colors) if colors else placeholder
-        if badge:
-            meta = badge + " · " + meta
-        Label(head, meta, "tiny", T.c("dim"), height=14).grid(row=1, column=0,
-                                                     sticky="w", pady=(1, 0))
-
-        self.strip = SwatchStrip(self, colors, height=16,
-                                 bg_token=T.c("card_alt"))
-        self.strip.grid(row=1, column=0, sticky="ew", padx=10, pady=(5, 7))
-
-        self._check = Icon(self, "check_c", 15, T.accent_text())
-
-        self.bind("<Button-1>", self._click)
-        for w in (head, self.strip):
-            w.bind("<Button-1>", self._click)
-        for child in head.winfo_children():
-            child.bind("<Button-1>", self._click)
-        self._hover_bind()
-
-    def _hover_bind(self):
-        def enter(_e):
-            if not self._selected:
-                self.configure(border_color=T.c("border_hi"))
-
-        def leave(_e):
-            if not self._selected:
-                self.configure(border_color=T.c("border"))
-
-        self._selected = False
-        self.bind("<Enter>", enter, add="+")
-        self.bind("<Leave>", leave, add="+")
-
-    def _click(self, _e=None):
-        if self._cmd:
-            self._cmd(self.name)
-
-    def set_selected(self, on: bool):
-        self._selected = on
-        token = T.accent_soft() if on else T.c("card_alt")
-        self.configure(border_color=T.accent() if on else T.c("border"),
-                       fg_color=token)
-        self.strip.set_bg_token(token)
-        if on:
-            self._check.place(relx=1.0, rely=0.0, x=-9, y=9, anchor="ne")
-        else:
-            self._check.place_forget()
+                angle = math.pi * k / 16
+                points.extend((x + dx * r * (1 - math.sin(angle)),
+                               y + dy * r * (1 - math.cos(angle))))
+            canvas.create_polygon(points, fill=bg, outline="")
 
 
 # --------------------------------------------------------------------------

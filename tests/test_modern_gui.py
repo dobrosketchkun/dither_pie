@@ -50,7 +50,8 @@ class ModernGUITests(unittest.TestCase):
     def finish(self):
         until = time.monotonic() + 30
         jobs = (self.app._image_jobs, self.app._preview_jobs, self.app._video_jobs, self.app._palette_jobs)
-        while any(j._running or j._pending for j in jobs) or self.app._preview_after is not None:
+        while (any(j._running or j._pending for j in jobs) or self.app._preview_after is not None
+               or self.app._palette_open_after is not None):
             self.assertLess(time.monotonic(), until, 'Job timed out')
             self.pump()
         self.pump()
@@ -468,6 +469,12 @@ class ModernGUITests(unittest.TestCase):
     def test_palette_cards_have_real_swatches_and_category_filters(self):
         self.load()
         app = self.app
+        self.assertFalse(app._generated_palettes)
+        original = dict(app.palette_cards)
+        app.select_panel(2)
+        self.finish()
+        self.assertEqual(original, app.palette_cards)
+        self.assertIn('Median Cut', app._generated_palettes)
         self.assertTrue(all(app._generated_palettes.values()))
         self.assertFalse(hasattr(app, 'palette_menu'))
         app.palette_filter.set('Mine', notify=True)
@@ -475,6 +482,22 @@ class ModernGUITests(unittest.TestCase):
         app.palette_filter.set('Library', notify=True)
         self.assertTrue(app.palette_cards)
         self.assertNotIn('Test', app.palette_cards)
+
+    def test_switching_panels_keeps_layout_and_skips_unused_palette_work(self):
+        app = self.app
+        self.load()
+        recent = app.recent_body.winfo_children()
+        app._refresh_recent()
+        self.assertEqual(app.recent_body.winfo_children(), recent)
+        with patch.object(app._palette_jobs, 'submit') as submit:
+            app.select_panel(2)
+            app.select_panel(1)
+            self.pump(.25)
+            submit.assert_not_called()
+        self.assertTrue(all(panel.winfo_ismapped() for panel in app.panels))
+        self.assertEqual(app.active_panel, 1)
+        self.assertIsNone(app._image_status_after)
+        self.assertIsNone(app._palette_open_after)
 
     def test_recent_filename_fits_with_extension(self):
         from ui.modern.widgets import RecentFileButton

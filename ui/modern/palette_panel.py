@@ -71,15 +71,21 @@ class PalettePanel:
             return None
         return next((colors for n, _, colors in self._palette_entries() if n == name), None)
 
+    def _open_palettes(self):
+        self._palette_open_after = None
+        self._refresh_palettes()
+
     def _refresh_palettes(self):
         source = self.pixelized_image or self.current_image
         count = int(self.colors_entry.get())
-        key = (id(source), count)
-        if key != self._palette_key:
+        # Generating swatches (especially K-means) competes with decoding and
+        # displaying the first frame. Only request them for the visible panel.
+        key = (id(source), count) if source is not None and self.active_panel == 2 else None
+        if key != self._palette_key or key is None:
             self._palette_key = key
             self._generated_palettes = {}
             self._palette_jobs.invalidate()
-            if source is not None:
+            if key is not None:
                 def compute():
                     return {name: generate_palette(source, name, count) for name in GENERATED}
                 def done(palettes):
@@ -100,8 +106,15 @@ class PalettePanel:
         entries = self._palette_entries()
         query = self.palette_search.get().strip().lower()
         group = self.palette_filter.get()
-        signature = (query, group, repr(entries))
+        # Swatches change independently of the list structure. Leave the
+        # library and custom rows in place when a worker finishes.
+        signature = (query, group, [(name, badge, colors if badge != 'generated' else None)
+                                    for name, badge, colors in entries])
+        placeholder = 'Generating swatches…' if self.current_image is not None else 'Load a source image'
         if signature == getattr(self, '_palette_list_signature', None):
+            for name in GENERATED:
+                if name in self.palette_cards:
+                    self.palette_cards[name].update_swatches(self._generated_palettes.get(name) or [], placeholder)
             return
         self._palette_list_signature = signature
         for child in self.palette_list.winfo_children():
@@ -112,7 +125,7 @@ class PalettePanel:
             if query not in name.lower() or (group != 'All' and groups[group] != badge):
                 continue
             card = PaletteCard(self.palette_list, name, colors or [], badge, self.palette_var.set,
-                placeholder='Generating swatches…' if self.current_image is not None else 'Load a source image')
+                placeholder=placeholder)
             card.grid(row=len(self.palette_cards), column=0, sticky='ew', pady=(0, 7))
             card.set_selected(name == self.palette_var.get())
             self.palette_cards[name] = card

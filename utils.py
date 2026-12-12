@@ -4,7 +4,6 @@ Utility functions for the dithering application.
 
 import json
 import os
-import requests
 from pathlib import Path
 from typing import List, Tuple, Dict, Optional
 from PIL import Image
@@ -139,6 +138,7 @@ def import_lospec_palette(url: str) -> Optional[Dict]:
         # Lospec API endpoint
         api_url = f"https://lospec.com/palette-list/{slug}.json"
         
+        import requests
         response = requests.get(api_url, timeout=10)
         response.raise_for_status()
         

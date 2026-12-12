@@ -61,10 +61,12 @@ class DitheringApp(ctk.CTk):
     Main GUI application with threading to prevent freezing.
     """
     
-    def __init__(self):
+    def __init__(self, *, start_hidden=False):
         set_app_identity()
         configure_dpi_lookup()
         super().__init__()
+        if start_hidden:
+            self.withdraw()
         set_app_icon(self)
         
         # Load configuration

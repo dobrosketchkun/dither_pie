@@ -20,8 +20,8 @@ from .preferences import Preferences
 from .dialogs import ModeGallery, CommandPalette
 from .processing import GENERATED
 from .viewer import ImageCanvas
-from .widgets import (Btn, Card, IconBtn, Label, PaletteCard, RecentFileButton, Segmented, SliderField,
-                      StatusBar, SwatchStrip, Toggle, make_entry, make_menu)
+from .widgets import (Btn, Card, IconBtn, Label, RecentFileButton, Segmented, SliderField,
+                      StatusBar, Toggle, make_entry, make_menu)
 
 
 class ApplicationStatus(StatusBar):
@@ -51,10 +51,13 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._progress = SimpleQueue()
         self._cancel_video = threading.Event()
         self._image_busy = self._video_busy = False
+        self._image_status_after = None
         self._preview_dirty = False
         self._preview_enabled_for_source = False
         self._preview_after = None
         self._palette_search_after = None
+        self._palette_open_after = None
+        self.active_panel = None
         self._rendered_request = None
         self._pixelize_spec = None
         self._view_revision = 0
@@ -64,16 +67,26 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._chrome_transition = False
         self._system_maximize_after = None
         self._drag_from = self._manual_drag = None
-        super().__init__()
+        # CTk controls flush idle events while being constructed. Keep the
+        # root withdrawn until the viewer and all five panels are ready.
+        super().__init__(start_hidden=True)
         self.title('Dither Pie')
         self.minsize(1080, 700)
         self.configure(fg_color=T.c('bg'))
         self.bind('<Configure>', self._catch_system_maximize, add='+')
-        self.after(140, lambda: self.set_custom_chrome(
-            self.config.get('modern_gui', 'custom_titlebar', default=True)))
-        self.after(30, self._poll_work)
         self._bind_shortcuts()
         self._refresh_capabilities()
+        self.update_idletasks()
+        if winchrome.IS_WINDOWS:
+            self.attributes('-alpha', 0)
+        self.deiconify()
+        self.set_custom_chrome(self.config.get('modern_gui', 'custom_titlebar', default=True))
+        if winchrome.IS_WINDOWS:
+            # Windows queues native resize and paint messages on mapping.
+            # Flush those once before revealing the finished window.
+            self.update()
+            self.attributes('-alpha', 1)
+        self.after(30, self._poll_work)
 
     def _create_sidebar(self):
         T.set_system(self.config.get('modern_gui', 'design_system', default='Teenage Engineering'))
@@ -112,6 +125,9 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._build_palette()
         self._build_dither()
         self._build_export()
+        # Stacked panels retain their layout and scroll position between visits.
+        for panel in self.panels:
+            panel.grid(row=1, column=0, sticky='nsew', padx=10)
         self.select_panel(0)
 
     def _build_topbar(self):
@@ -177,16 +193,23 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._refresh_recent()
 
     def _refresh_recent(self):
-        for widget in self.recent_body.winfo_children():
-            widget.destroy()
+        remaining = {button.path: button for button in self.recent_body.winfo_children()}
+        seen = set()
+        row = 0
         for path in self.config.get('recent_files', default=[])[:10]:
             if isinstance(path, dict):
                 path = path.get('path', '')
-            if path:
-                button = RecentFileButton(self.recent_body, path,
-                    lambda p=path: (self.load_video(p) if Path(p).suffix.lower() in
-                                    ('.mp4', '.avi', '.mov', '.mkv', '.webm') else self.load_image(p)))
-                button.grid(row=len(self.recent_body.winfo_children()), column=0, sticky='ew', pady=3)
+            if path and path not in seen:
+                seen.add(path)
+                button = remaining.pop(path, None)
+                if button is None:
+                    button = RecentFileButton(self.recent_body, path,
+                        lambda p=path: (self.load_video(p) if Path(p).suffix.lower() in
+                                        ('.mp4', '.avi', '.mov', '.mkv', '.webm') else self.load_image(p)))
+                button.grid(row=row, column=0, sticky='ew', pady=3)
+                row += 1
+        for button in remaining.values():
+            button.destroy()
 
     def _build_pixelize(self):
         body = self._card(1, 'Target size', 'crop')
@@ -347,14 +370,22 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
                 self.preview_activity.pack_forget()
 
     def select_panel(self, index):
-        for i, panel in enumerate(self.panels):
-            if i == index:
-                panel.grid(row=1, column=0, sticky='nsew', padx=10)
-            else:
-                panel.grid_remove()
-            self.rail_buttons[i].set_active(i == index)
+        if index == self.active_panel:
+            return
+        if self._palette_open_after is not None:
+            self.after_cancel(self._palette_open_after)
+            self._palette_open_after = None
+        if self.active_panel is not None:
+            self.focus_set()
+            self.rail_buttons[self.active_panel].set_active(False)
+        self.panels[index].lift()
+        self.rail_buttons[index].set_active(True)
         self.active_panel = index
         self.panel_title.configure(text=['Source', 'Pixelize', 'Palette', 'Dither', 'Export'][index])
+        if index == 2:
+            # Let the panel paint first. Passing through it with Ctrl+Tab
+            # should not launch three palette generators.
+            self._palette_open_after = self.after(150, self._open_palettes)
 
     def show_view(self, name, fit=False):
         self._view_revision += 1
@@ -403,10 +434,33 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self.bind('<Control-s>', lambda _: self.save_image())
         self.bind('<Control-comma>', lambda _: self.open_settings())
         self.bind('<Control-k>', lambda _: CommandPalette(self))
-        self.bind('<Control-Tab>', lambda _: self.select_panel((self.active_panel + 1) % 5))
+        self.bind('<Control-Tab>', self._next_panel)
+        self.bind('<Tab>', self._tab_focus)
+        self.bind('<Shift-Tab>', self._tab_focus)
         for key, callback in [('f', self.fit_to_window), ('1', self.image_viewer.actual_size), ('c', self.toggle_compare)]:
             self.bind(f'<Key-{key}>', lambda event, action=callback:
                       None if isinstance(event.widget, (tk.Entry, tk.Text, tk.Spinbox)) else action())
+
+    def _next_panel(self, _event):
+        self.select_panel((self.active_panel + 1) % len(self.panels))
+        return 'break'
+
+    def _tab_focus(self, event):
+        # Stacked panels stay mapped, so Tk would otherwise tab into entries
+        # obscured by the active panel.
+        step = tk.Misc.tk_focusPrev if event.state & 1 else tk.Misc.tk_focusNext
+        hidden = tuple(str(panel) + '.' for i, panel in enumerate(self.panels)
+                       if i != self.active_panel)
+        widget = step(event.widget)
+        visited = set()
+        while widget and str(widget).startswith(hidden):
+            if widget in visited:
+                return 'break'
+            visited.add(widget)
+            widget = step(widget)
+        if visited and widget:
+            widget.focus_set()
+            return 'break'
 
     def open_settings(self):
         for child in self.winfo_children():
@@ -463,7 +517,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self.image_viewer.redraw()
         self.logo.draw()
         for card in self.palette_cards.values():
-            card.strip.redraw()
+            card.redraw()
         for child in self.winfo_children():
             if isinstance(child, Preferences):
                 child.refresh_samples()

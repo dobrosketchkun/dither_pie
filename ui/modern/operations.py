@@ -99,17 +99,29 @@ class Operations:
             self.set_status(f'Applied: {request.palette_name} · {request.mode}')
         self._preview_jobs.submit(lambda: request.render(source), done, self._error)
 
+    def _cancel_image_status(self):
+        if self._image_status_after is not None:
+            self.after_cancel(self._image_status_after)
+            self._image_status_after = None
+
     def _begin_image_job(self, compute, on_result, text):
         self._cancel_preview()
+        self._cancel_image_status()
         self._preview_dirty = True
         self._image_busy = True
         self._refresh_capabilities()
-        self.set_status(text, 'busy')
+        # A quick decode should not briefly map and animate a progress overlay.
+        def show_status():
+            self._image_status_after = None
+            self.set_status(text, 'busy')
+        self._image_status_after = self.after(150, show_status)
         def done(value):
+            self._cancel_image_status()
             self._image_busy = False
             on_result(value)
             self._refresh_capabilities()
         def failed(error):
+            self._cancel_image_status()
             self._image_busy = False
             self._error(error)
         self._image_jobs.submit(compute, done, failed)
@@ -120,10 +132,11 @@ class Operations:
                 initialdir=self.config.get_last_path('image'),
                 filetypes=[('Images', '*.png *.jpg *.jpeg *.webp *.gif *.bmp *.tiff'), ('All files', '*.*')])
         if path:
-            from video_snapper import is_animated_gif
-            if is_animated_gif(path):
-                self.load_video(path)
-                return
+            if Path(path).suffix.lower() == '.gif':
+                from video_snapper import is_animated_gif
+                if is_animated_gif(path):
+                    self.load_video(path)
+                    return
             self._begin_image_job(lambda: read_image(path),
                 lambda image: self._source_loaded(image, path), 'Loading image…')
 
@@ -267,6 +280,7 @@ class Operations:
 
     def _use_original(self):
         self._image_jobs.invalidate()
+        self._cancel_image_status()
         self._image_busy = False
         self._cancel_preview()
         self._invalidate_pixelization_cache()
@@ -340,10 +354,14 @@ class Operations:
 
     def _refresh_capabilities(self):
         ready = self.current_image is not None and not self._image_busy
-        for widget in (self.btn_pixelize, self.btn_dither, self.btn_save):
-            widget.configure(state='normal' if ready else 'disabled')
-        self.btn_pixelize_neural.configure(state='normal' if ready and not self.source_has_alpha else 'disabled')
-        self.btn_pixelize_editor.configure(state='normal' if ready and not self.is_video else 'disabled')
-        self.btn_pixel_snapper.configure(state='normal' if ready and not self._video_busy else 'disabled')
-        self.random_frame_button.configure(state='normal' if ready and self.is_video else 'disabled')
-        self.apply_video_button.configure(state='normal' if ready and self.is_video and not self._video_busy else 'disabled')
+        for widget, enabled in (
+            (self.btn_pixelize, ready), (self.btn_dither, ready), (self.btn_save, ready),
+            (self.btn_pixelize_neural, ready and not self.source_has_alpha),
+            (self.btn_pixelize_editor, ready and not self.is_video),
+            (self.btn_pixel_snapper, ready and not self._video_busy),
+            (self.random_frame_button, ready and self.is_video),
+            (self.apply_video_button, ready and self.is_video and not self._video_busy),
+        ):
+            state = 'normal' if enabled else 'disabled'
+            if widget.cget('state') != state:
+                widget.configure(state=state)

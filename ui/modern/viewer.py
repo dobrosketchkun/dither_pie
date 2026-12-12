@@ -185,7 +185,11 @@ class ImageCanvas(tk.Canvas):
         th = max(1, int(round((cy1 - cy0) * self.zoom)))
         resample = Image.NEAREST if self.zoom >= 1.0 else Image.LANCZOS
 
-        tile = img.crop((cx0, cy0, cx1, cy1)).resize((tw, th), resample)
+        # Fitting a large image used to copy the entire source before scaling.
+        if (cx0, cy0, cx1, cy1) == (0, 0, img.width, img.height):
+            tile = img.resize((tw, th), resample)
+        else:
+            tile = img.crop((cx0, cy0, cx1, cy1)).resize((tw, th), resample)
 
         if self.compare and self.image_b is not None:
             b = self.image_b

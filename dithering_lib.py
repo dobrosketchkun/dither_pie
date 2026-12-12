@@ -13,8 +13,6 @@ from scipy.spatial import KDTree
 from scipy.ndimage import uniform_filter, distance_transform_edt
 from runtime_config import configure_windows_cpu_detection
 configure_windows_cpu_detection()
-from sklearn.cluster import KMeans
-import pywt  # For wavelet-based dithering if needed
 import heapq
 
 try:
@@ -951,6 +949,7 @@ class WaveletDitherStrategy(BaseDitherStrategy):
                mask: Optional[np.ndarray] = None) -> np.ndarray:
         h, w = image_size
         rng = np.random.RandomState(self.seed)
+        import pywt
         pix_3d = pixels.reshape((h, w, 3)).copy()
         result_3d = np.zeros_like(pix_3d)
 
@@ -1966,6 +1965,7 @@ class ColorReducer:
             import random
             idx = random.sample(range(len(pix)), 10000)
             pix = pix[idx]
+        from sklearn.cluster import KMeans
         km = KMeans(n_clusters=num_colors, random_state=random_state)
         km.fit(pix)
         centers = km.cluster_centers_.astype(int)

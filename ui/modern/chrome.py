@@ -40,7 +40,7 @@ class RailButton(ctk.CTkFrame):
         self.label = Label(self, text, "tiny", T.c("faint"), height=16)
         self.label.grid(row=1, column=0, pady=(2, 10))
 
-        self.bar = ctk.CTkFrame(master, width=2, height=26, corner_radius=0,
+        self.bar = ctk.CTkFrame(self, width=2, height=26, corner_radius=0,
                                 fg_color=T.accent())
 
         for w in (self, self.icon, self.label):
@@ -64,8 +64,7 @@ class RailButton(ctk.CTkFrame):
         self.icon.configure(text_color=T.c("text") if on else T.c("dim"))
         self.label.configure(text_color=T.c("text") if on else T.c("faint"))
         if on:
-            self.update_idletasks()
-            self.bar.place(x=0, y=self.winfo_y() + 17)
+            self.bar.place(x=0, rely=.5, anchor='w')
         else:
             self.bar.place_forget()
 

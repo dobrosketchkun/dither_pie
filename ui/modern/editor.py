@@ -17,6 +17,9 @@ class ModernPixelizationEditor(winchrome.StableTitlebar, PixelizationEditorBase)
         self.configure(fg_color=T.c('bg'))
         self.minsize(850, 580)
         self._resizable = True
+        # This editor shares Dialog's header handlers without running its constructor.
+        self._maximizable = False
+        self._max_btn = self._restore_rect = None
         self._drag_from = self._manual_drag = None
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)

@@ -13,10 +13,34 @@ import sys
 __all__ = ['main']
 
 
+def _fix_windows_dpi_calls():
+    """Work around an OverflowError in customtkinter's DPI detection on 64-bit Windows.
+
+    ctypes treats the return value of MonitorFromWindow as a 32-bit int by default,
+    so a large HMONITOR handle overflows when it is passed to GetDpiForMonitor.
+    Declaring proper restype/argtypes fixes it.
+    """
+    if sys.platform != 'win32':
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        ctypes.windll.user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        ctypes.windll.user32.MonitorFromWindow.restype = ctypes.c_void_p
+        ctypes.windll.shcore.GetDpiForMonitor.argtypes = [
+            ctypes.c_void_p, ctypes.c_int,
+            ctypes.POINTER(wintypes.UINT), ctypes.POINTER(wintypes.UINT),
+        ]
+    except (AttributeError, OSError):
+        pass
+
+
 def main():
     """Main entry point - routes to GUI or CLI."""
     gui_flags = {'--old-design', '--old_design', '--new-design', '--new_design'}
     requested = gui_flags.intersection(sys.argv[1:])
+    if requested or len(sys.argv) == 1:
+        _fix_windows_dpi_calls()
     if requested:
         if len(sys.argv) != 2:
             raise SystemExit('GUI design flags must be used alone; CLI processing options are separate.')

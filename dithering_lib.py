@@ -433,23 +433,18 @@ class MatrixDitherStrategy(BaseDitherStrategy):
 
 
 def generate_blue_noise(size: int = 64, seed: int = 42) -> np.ndarray:
-    """
-    Generate a blue-noise threshold matrix [0..1], naive O(n^3) method.
-    """
+    """Farthest-point ranks with stable shuffled tie breaking."""
     rng = np.random.RandomState(seed)
+    order = np.arange(size * size)
+    rng.shuffle(order)
+    rows, cols = np.divmod(order, size)
+    distance = np.full(order.size, np.inf)
     BN = np.zeros((size, size), dtype=np.float32)
-    min_dist = np.full((size, size), np.inf, dtype=np.float32)
-    coords = [(r, c) for r in range(size) for c in range(size)]
-    rng.shuffle(coords)
-    for i in range(size * size):
-        best = max(coords, key=lambda xy: min_dist[xy[0], xy[1]])
-        BN[best[0], best[1]] = i / float(size * size - 1 + 1e-9)
-        coords.remove(best)
-        br, bc = best
-        for (rr, cc) in coords:
-            d2 = (rr - br) ** 2 + (cc - bc) ** 2
-            if d2 < min_dist[rr, cc]:
-                min_dist[rr, cc] = d2
+    for rank in range(order.size):
+        i = distance.argmax()
+        BN[rows[i], cols[i]] = rank / (order.size - 1 + 1e-9)
+        distance[i] = -1
+        np.minimum(distance, (rows - rows[i]) ** 2 + (cols - cols[i]) ** 2, out=distance)
     return BN
 
 

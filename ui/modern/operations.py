@@ -52,6 +52,10 @@ class Operations:
         messagebox.showerror('Processing failed', str(error), parent=self)
 
     def _cancel_preview(self):
+        if getattr(self, '_draft_visible', False):
+            self._draft_visible = False
+            self.show_view({'current': 'Original', 'pixelized': 'Pixelized',
+                            'dithered': 'Dithered'}[self.display_state])
         self._preview_jobs.invalidate()
         if self._preview_after is not None:
             self.after_cancel(self._preview_after)
@@ -95,8 +99,20 @@ class Operations:
         self.set_status('Generating preview…', 'busy')
 
         def done(result):
+            self._draft_visible = False
             self.dithered_image, self.last_palette = result
             self._rendered_request = request
+            from .variations import Revision
+            from recipes import recipe
+            scale = int(self.resize_multiplier_entry.get()) if self.final_resize_var.get() else 1
+            try:
+                settings = recipe(request, self._pixelize_spec, scale)
+            except Exception as error:
+                self.set_status(f'History unavailable: {error}', 'warn')
+            else:
+                self.history.add(Revision(self.current_image, self.pixelized_image, request, result,
+                    settings, self._pixelization_method, self._pixelize_spec, self._snapper_plan,
+                    self._last_loaded_file, self._video_info))
             self._preview_dirty = False
             if request.palette_name in GENERATED:
                 self._generated_palettes[request.palette_name] = self.last_palette
@@ -105,7 +121,31 @@ class Operations:
                 self.show_view('Dithered')
             self._update_resize_preview()
             self.set_status(f'Applied: {request.palette_name} · {request.mode}')
-        self._preview_jobs.submit(lambda: request.render(source), done, self._error)
+        cached = self.history.find(source, request)
+        if cached is not None:
+            done(cached)
+            return
+
+        def failed(error):
+            self._cancel_preview()
+            self._error(error)
+
+        def full():
+            self._preview_jobs.submit(lambda: request.render(source), done, failed)
+
+        if source.width * source.height > 1_000_000 and activate:
+            def draft():
+                from PIL import ImageOps
+                return request.render(ImageOps.contain(source, (320, 320)))[0]
+            def display(image):
+                if self._view_revision == view_revision:
+                    self._draft_visible = True
+                    self.image_viewer.set_image(image, fit=False)
+                    self.set_status('Draft · rendering full resolution…', 'busy')
+                full()
+            self._preview_jobs.submit(draft, display, lambda _: full())
+        else:
+            full()
 
     def _cancel_image_status(self):
         if self._image_status_after is not None:
@@ -134,6 +174,9 @@ class Operations:
         self._image_jobs.submit(compute, done, failed)
 
     def copy_image(self):
+        if getattr(self, '_draft_visible', False):
+            self.set_status('Wait for the full-resolution result to copy', 'warn')
+            return
         image = self.image_viewer.image_a
         if image is None:
             self.set_status('Open an image to copy first.', 'warn')

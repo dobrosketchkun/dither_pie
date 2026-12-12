@@ -131,6 +131,16 @@ Generated palettes adapt to the source. Custom colors travel inside the file.
 For manual edits or Snapper, copy the Pixelized view and paste as a new source
 before saving a recipe.
 
+### Comparing looks
+
+**Dither → Browse algorithms** renders drafts with the current palette. Mark
+favorites to compare them or save a labeled sheet. With no selection, the
+sheet includes all rendered tiles. Click a tile for a full-resolution render.
+**Processing history** keeps up to 24 recent results in memory within an
+estimated 192 MiB image budget. Restore a thumbnail and change a setting to
+branch, or select versions to compare and export as individual PNGs.
+Right-click the viewer to inspect a region at 1:1 and press F to fit again.
+
 ### GUI Basic Workflow
 1. In **Source**, open an image, video or animated GIF.
 2. Optionally use **Pixelize** to set the shorter edge, recover a pixel grid or edit a still image.

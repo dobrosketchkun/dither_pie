@@ -58,6 +58,32 @@ class ModernGUITests(unittest.TestCase):
             self.pump()
         self.pump()
 
+    def test_live_gallery_history(self):
+        from ui.modern.variations import Versions, sheet
+        app = self.app
+        self.load()
+        app.palette_var.set('Test')
+        app._on_apply_dithering()
+        self.finish()
+        original = app.dithered_image
+        self.assertIsNotNone(original)
+        with patch('render_engine.DitherRequest.render', side_effect=AssertionError('cache miss')):
+            app._on_apply_dithering()
+            self.assertIs(app.dithered_image, original)
+        gallery = ModeGallery(app)
+        until = time.monotonic()+30
+        while gallery.jobs.busy:
+            self.assertLess(time.monotonic(), until)
+            self.pump()
+        self.assertEqual(len(gallery.items), len(DitherMode))
+        self.assertGreater(sheet(gallery.selection()).width, 0)
+        gallery.close()
+        app._use_original()
+        versions = Versions(app)
+        versions.restore(app.history.entries[0])
+        self.assertIs(app.dithered_image, original)
+        self.assertFalse(app._preview_dirty)
+
     def test_recipe_roundtrip_gui_cli(self):
         from recipes import starters
         from ui.modern.workflow import Presets

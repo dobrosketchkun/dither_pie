@@ -9,6 +9,29 @@ from typing import Callable, Optional
 from PIL import Image, ImageTk
 
 from . import theme as T
+from ui.preview_jobs import LatestPreviewJob
+
+
+class Pyramid:
+    """Downsample on demand on the single viewer worker."""
+    def __init__(self):
+        self.base = None
+        self.levels = []
+
+    def tile(self, image, box, size):
+        if image is not self.base:
+            self.base = image
+            self.levels = []
+        level = image
+        depth = 0
+        while (box[2]-box[0]) * level.width / image.width >= 3 * size[0] and min(level.size) >= 4:
+            if depth == len(self.levels):
+                self.levels.append(level.reduce(2))
+            level = self.levels[depth]
+            depth += 1
+        scale = (level.width/image.width, level.height/image.height)
+        region = tuple(value * scale[i%2] for i, value in enumerate(box))
+        return level.resize(size, Image.Resampling.LANCZOS, box=region)
 
 
 class ImageCanvas(tk.Canvas):
@@ -39,6 +62,10 @@ class ImageCanvas(tk.Canvas):
         self._checker_cache = None
         self._redraw_id = None
         self._aligned_compare = None
+        self._tiles = LatestPreviewJob()
+        self._tile_poll = None
+        self._levels = Pyramid(), Pyramid()
+        self.bind('<Button-3>', self.inspect)
 
         self.bind("<Configure>", lambda e: self.redraw())
         self.bind("<ButtonPress-1>", self._press)
@@ -57,6 +84,8 @@ class ImageCanvas(tk.Canvas):
         if not fit and previous is not None and img is not None:
             # Keep the same scene footprint when alternating resolutions.
             self.zoom *= previous.width / img.width
+        if img is not previous:
+            self._levels = Pyramid(), Pyramid()
         self.image_a = img
         if fit and img is not None:
             self.fit()
@@ -86,6 +115,17 @@ class ImageCanvas(tk.Canvas):
         z = min((vw - pad) / img.width, (vh - pad) / img.height)
         self.zoom = max(0.02, min(z, 24.0))
         self.off_x = self.off_y = 0.0
+        self.redraw()
+        self._emit_zoom()
+
+    def inspect(self, event):
+        """Center the exact source pixel under the pointer at 1:1."""
+        if self.image_a is None:
+            return
+        x, y, _, _ = self.geometry_of_image()
+        self.off_x = self.image_a.width/2 - (event.x-x)/self.zoom
+        self.off_y = self.image_a.height/2 - (event.y-y)/self.zoom
+        self.zoom = 1
         self.redraw()
         self._emit_zoom()
 
@@ -149,6 +189,7 @@ class ImageCanvas(tk.Canvas):
         return ox, oy, dw, dh
 
     def redraw(self):
+        self._tiles.invalidate()
         # Coalesce motion/configure bursts to one frame per ~16 ms.
         if self._redraw_id is None:
             self._redraw_id = self.after(16, self._render)
@@ -157,14 +198,23 @@ class ImageCanvas(tk.Canvas):
         if self._redraw_id is not None:
             self.after_cancel(self._redraw_id)
             self._redraw_id = None
+        self._tiles.close()
+        if self._tile_poll:
+            self.after_cancel(self._tile_poll)
         super().destroy()
+
+    def _poll_tiles(self):
+        self._tile_poll = None
+        self._tiles.poll()
+        if self._tiles.busy:
+            self._tile_poll = self.after(16, self._poll_tiles)
 
     def _render(self):
         self._redraw_id = None
-        self.delete("all")
         self.configure(bg=T.res(T.c("canvas")))
         img = self.image_a
         if img is None:
+            self.delete("all")
             self._draw_empty()
             return
 
@@ -177,55 +227,68 @@ class ImageCanvas(tk.Canvas):
         sx1 = min(float(img.width), (vw - ox) / self.zoom)
         sy1 = min(float(img.height), (vh - oy) / self.zoom)
         if sx1 <= sx0 or sy1 <= sy0:
+            self.delete("all")
             return
 
         cx0, cy0 = int(math.floor(sx0)), int(math.floor(sy0))
         cx1, cy1 = int(math.ceil(sx1)), int(math.ceil(sy1))
         tw = max(1, int(round((cx1 - cx0) * self.zoom)))
         th = max(1, int(round((cy1 - cy0) * self.zoom)))
-        resample = Image.NEAREST if self.zoom >= 1.0 else Image.LANCZOS
+        other = self.image_b if self.compare else None
+        split = self.split
+        levels = self._levels
+        size = (tw, th)
 
-        # Fitting a large image used to copy the entire source before scaling.
-        if (cx0, cy0, cx1, cy1) == (0, 0, img.width, img.height):
-            tile = img.resize((tw, th), resample)
+        def render():
+            def sample(source, pyramid):
+                region = (cx0 * source.width / img.width, cy0 * source.height / img.height,
+                          cx1 * source.width / img.width, cy1 * source.height / img.height)
+                if tw >= region[2]-region[0]:
+                    return source.resize(size, Image.Resampling.NEAREST, box=region)
+                return pyramid.tile(source, region, size) if heavy else source.resize(
+                    size, Image.Resampling.LANCZOS, box=region)
+
+            tile = sample(img, levels[0])
+            if other is not None:
+                before = sample(other, levels[1])
+                if 'RGBA' in (tile.mode, before.mode):
+                    tile, before = tile.convert('RGBA'), before.convert('RGBA')
+                local = max(0, min(tw, round(int(vw*split) - (ox + cx0 * zoom))))
+                if local:
+                    tile.paste(before.crop((0, 0, local, th)), (0, 0))
+            return tile
+
+        def draw(tile):
+            self.delete("all")
+            if tile.mode in ("RGBA", "LA", "P"):
+                tile = tile.convert("RGBA")
+                bg = self._checker(tw, th).copy()
+                bg.paste(tile, (0, 0), tile)
+                tile = bg
+
+            tx = ox + cx0 * self.zoom
+            ty = oy + cy0 * self.zoom
+            self._photo = ImageTk.PhotoImage(tile)
+            self.create_image(tx, ty, image=self._photo, anchor="nw")
+
+            self._draw_border(ox, oy, dw, dh)
+            if self.show_pixel_grid and self.zoom >= 10:
+                self._draw_pixel_grid(ox, oy, cx0, cy0, cx1, cy1)
+            if self.compare and self.image_b is not None:
+                self._draw_split(vw, vh)
+
+        zoom = self.zoom
+        heavy = any(src is not None and src.width * src.height > 2_000_000
+                    and src.width * (cx1-cx0) / img.width > tw for src in (img, other))
+        if heavy:
+            self._tiles.submit(render, draw, lambda error: self.report_error(error))
+            if not self._tile_poll:
+                self._tile_poll = self.after(16, self._poll_tiles)
         else:
-            tile = img.crop((cx0, cy0, cx1, cy1)).resize((tw, th), resample)
+            draw(render())
 
-        if self.compare and self.image_b is not None:
-            b = self.image_b
-            # Sample each original independently into the same screen rect.
-            # Downsampling the original to the processed resolution first
-            # would erase exactly the detail the comparison should reveal.
-            box = (cx0 * b.width / img.width, cy0 * b.height / img.height,
-                   cx1 * b.width / img.width, cy1 * b.height / img.height)
-            b_filter = Image.NEAREST if tw >= box[2] - box[0] else Image.LANCZOS
-            tile_b = b.resize((tw, th), b_filter, box=box)
-            if tile.mode == 'RGBA' or tile_b.mode == 'RGBA':
-                tile = tile.convert('RGBA')
-                tile_b = tile_b.convert('RGBA')
-            split_x = int(vw * self.split)
-            local = int(round(split_x - (ox + cx0 * self.zoom)))
-            local = max(0, min(tw, local))
-            # Left of the handle is the "before" image, right is the result.
-            if local > 0:
-                tile.paste(tile_b.crop((0, 0, local, th)), (0, 0))
-
-        if tile.mode in ("RGBA", "LA", "P"):
-            tile = tile.convert("RGBA")
-            bg = self._checker(tw, th).copy()
-            bg.paste(tile, (0, 0), tile)
-            tile = bg
-
-        tx = ox + cx0 * self.zoom
-        ty = oy + cy0 * self.zoom
-        self._photo = ImageTk.PhotoImage(tile)
-        self.create_image(tx, ty, image=self._photo, anchor="nw")
-
-        self._draw_border(ox, oy, dw, dh)
-        if self.show_pixel_grid and self.zoom >= 10:
-            self._draw_pixel_grid(ox, oy, cx0, cy0, cx1, cy1)
-        if self.compare and self.image_b is not None:
-            self._draw_split(vw, vh)
+    def report_error(self, error):
+        self.winfo_toplevel().report_callback_exception(type(error), error, error.__traceback__)
 
     def _draw_border(self, ox, oy, dw, dh):
         col = T.mix(T.res(T.c("canvas")), "#FFFFFF" if T.is_dark() else "#000000", 0.16)

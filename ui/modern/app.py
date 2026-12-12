@@ -18,6 +18,7 @@ from . import theme as T, winchrome
 from .chrome import WindowChrome, RailButton, Logo
 from .operations import Operations
 from .workflow import Workflow
+from .variations import History, Versions
 from .palette_panel import PalettePanel
 from .preferences import Preferences
 from .dialogs import ModeGallery, CommandPalette
@@ -28,6 +29,7 @@ from .widgets import (Btn, Card, IconBtn, Label, RecentFileButton, Segmented, Sl
 
 class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar, ctk.CTk):
     def __init__(self):
+        self.history = History()
         self._closing = False
         self._shutdown_requested = False
         self._image_jobs = LatestPreviewJob()
@@ -257,6 +259,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         toggle.grid(row=0, column=0, sticky='ew')
         self.live_var = toggle.var
         self.btn_dither = self._button(body, 'Update preview', self._on_apply_dithering)
+        self._button(body, 'Processing history…', lambda: Versions(self))
         self._build_parameters()
 
     def _build_parameters(self):
@@ -406,6 +409,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         if image is None:
             self.view_seg.set({'current': 'Original', 'pixelized': 'Pixelized', 'dithered': 'Dithered'}[self.display_state])
             return
+        self._draft_visible = False
         self.display_state = state
         self.view_seg.set(name)
         self.image_viewer.set_image(image, fit=fit)

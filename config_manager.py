@@ -65,16 +65,6 @@ class ConfigManager:
             "last_save_dir": None
         },
         
-        # UI component sizes
-        "ui": {
-            "sidebar_width": 280,
-            "palette_dialog_width": 400,
-            "palette_dialog_height": 600,
-            "palette_dialog_x": None,  # None means center on parent
-            "palette_dialog_y": None,
-            "spinner_name": "dots"  # Spinner animation style (from spinners.json)
-        },
-
         "pixel_snapper": {
             "auto_colors": True,
             "num_colors": None,
@@ -302,4 +292,3 @@ class ConfigManager:
     def clear_recent_files(self):
         """Clear all recent files."""
         self.set("recent_files", value=[])
-

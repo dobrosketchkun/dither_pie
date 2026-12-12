@@ -78,6 +78,19 @@ def _build_palette(sample, count, quantizer):
     return raw[[index for _, index in used]]
 
 
+def _unique_rgb(pixels, *, return_counts=False):
+    # Zero-prefixed big-endian keys keep NumPy's lexicographic RGB order
+    # without sorting structured rows or constructing a tuple per pixel.
+    packed = np.zeros((len(pixels), 4), dtype=np.uint8)
+    packed[:, 1:] = pixels
+    keys = packed.view('>u4').ravel()
+    if return_counts:
+        unique, counts = np.unique(keys, return_counts=True)
+        return unique.view(np.uint8).reshape(-1, 4)[:, 1:], counts
+    unique = np.unique(keys)
+    return unique.view(np.uint8).reshape(-1, 4)[:, 1:]
+
+
 def _quantize(rgba, settings):
     visible = rgba[..., 3] > 0
     result = rgba.copy()
@@ -87,7 +100,7 @@ def _quantize(rgba, settings):
         return result, (), 'No visible colors', 0
     # Only visible colors participate. Padding repeats visible samples, never
     # hidden RGB, and the bounded sample keeps large images practical.
-    unique = np.unique(pixels, axis=0)
+    unique = _unique_rgb(pixels)
     automatic = settings.num_colors is None
     count = min(settings.num_colors or 256, len(unique))
     if count == len(unique):
@@ -206,7 +219,7 @@ def _recover_block_colors(rgba, cols, rows):
     output = np.rint(np.median(core, axis=(2, 3))).astype(np.uint8)
     visible = output[..., 3] > 0
     output[~visible] = 0
-    colors, counts = np.unique(output[..., :3][visible], axis=0, return_counts=True)
+    colors, counts = _unique_rgb(output[..., :3][visible], return_counts=True)
     if not len(colors):
         return None
     palette = []

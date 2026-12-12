@@ -374,6 +374,12 @@ python dither_pie.py my_style.json all_photos/
 
 ## Path Handling
 
+Choose a separate output folder for batch jobs. The CLI rejects identical
+input and output directories and refuses to overwrite the source image.
+Image encodes are staged alongside the destination until they succeed.
+Relative `file:` palette references resolve from the job file’s directory.
+
+
 All paths in the config file are:
 1. Resolved relative to the config file location
 2. Or used as absolute paths if specified
@@ -557,4 +563,3 @@ done
 ---
 
 **For issues or questions, see the main README or project repository.**
-

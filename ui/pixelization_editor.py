@@ -1,7 +1,5 @@
 """Pixelization editor components."""
 
-import os
-import ctypes
 import math
 import tkinter as tk
 from tkinter import messagebox, colorchooser
@@ -12,7 +10,7 @@ from typing import List, Tuple, Optional
 from .image_view import ZoomableImage
 from .preview_jobs import LatestPreviewJob
 
-__all__ = ['PixelizationEditorCanvas', 'PixelizationEditorDialog']
+__all__ = ['PixelizationEditorCanvas', 'PixelizationEditorBase']
 
 
 def sample_editor_grid(source, grid_w, grid_h, transform, grid_rect, alpha_cutoff):
@@ -601,7 +599,7 @@ class PixelizationEditorCanvas(ZoomableImage):
         return (dr * dr + dg * dg + db * db) ** 0.5
 
 
-class PixelizationEditorDialog(ctk.CTkToplevel):
+class PixelizationEditorBase(ctk.CTkToplevel):
     """
     Dialog for pixelization setup, conversion, and editing.
     """
@@ -619,7 +617,7 @@ class PixelizationEditorDialog(ctk.CTkToplevel):
             self.attributes("-toolwindow", 0)
         except tk.TclError:
             pass
-        self.after(0, self._enable_maximize_box)
+        self.after(0, self._apply_chrome)
 
         self.config_mgr = config
         self.source_image = source_image.convert("RGBA")
@@ -641,176 +639,7 @@ class PixelizationEditorDialog(ctk.CTkToplevel):
         self.protocol("WM_DELETE_WINDOW", self._on_cancel)
 
     def _build_ui(self):
-        self.grid_columnconfigure(0, weight=0)
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=1)
-
-        left = ctk.CTkFrame(self, width=240)
-        left.grid(row=0, column=0, sticky="ns", padx=8, pady=8)
-        left.grid_propagate(False)
-
-        right = ctk.CTkFrame(self)
-        right.grid(row=0, column=1, sticky="nsew", padx=8, pady=8)
-        right.grid_rowconfigure(0, weight=1)
-        right.grid_columnconfigure(0, weight=1)
-
-        self.canvas = PixelizationEditorCanvas(
-            right, bg="gray20", highlightthickness=0
-        )
-        self.canvas.grid(row=0, column=0, sticky="nsew")
-        self.canvas.set_source_image(self.source_image)
-        self.canvas.set_image(self.source_image, update=False)
-        self.canvas.fit_to_window()
-        self.canvas.set_mode("preview")
-        self.canvas.set_show_grid(True)
-
-        # Setup section
-        self._section_label(left, "Setup")
-        target_frame = ctk.CTkFrame(left, fg_color="transparent")
-        target_frame.pack(fill="x", padx=10, pady=(2, 6))
-        ctk.CTkLabel(target_frame, text="Target size:").pack(side="left")
-        self.target_size_entry = ctk.CTkEntry(target_frame, width=80)
-        default_size = 64
-        if self.config_mgr:
-            default_size = self.config_mgr.get("pixelization_editor", "target_size", default=64)
-        self.target_size_entry.insert(0, str(default_size))
-        self.target_size_entry.pack(side="left", padx=6)
-        self.target_size_entry.bind("<Return>", lambda _e: self._apply_target_size())
-        self.target_size_entry.bind("<FocusOut>", lambda _e: self._apply_target_size())
-
-        grid_row = ctk.CTkFrame(left, fg_color="transparent")
-        grid_row.pack(fill="x", padx=10, pady=(0, 6))
-        self.grid_label = ctk.CTkLabel(grid_row, text="Grid: -")
-        self.grid_label.pack(side="left")
-        self.fit_to_grid_button = ctk.CTkButton(
-            grid_row,
-            text="Fit to grid",
-            width=90,
-            command=self.canvas.fit_image_to_grid
-        )
-        self.fit_to_grid_button.pack(side="left", padx=8)
-
-        # Convert section
-        self._section_label(left, "Convert")
-        self.convert_button = ctk.CTkButton(
-            left,
-            text="Pixelize",
-            command=self._start_conversion
-        )
-        self.convert_button.pack(fill="x", padx=10, pady=(4, 10))
-
-        # Edit section
-        self._section_label(left, "Edit")
-        tool_frame = ctk.CTkFrame(left, fg_color="transparent")
-        tool_frame.pack(fill="x", padx=10, pady=(2, 6))
-
-        self.tool_buttons = {}
-        self.tool_buttons["brush"] = ctk.CTkButton(
-            tool_frame, text="Brush", width=70, height=28,
-            command=lambda: self._set_tool("brush")
-        )
-        self.tool_buttons["brush"].pack(side="left", padx=2)
-        self.tool_buttons["magic"] = ctk.CTkButton(
-            tool_frame, text="Wand", width=70, height=28,
-            command=lambda: self._set_tool("magic")
-        )
-        self.tool_buttons["magic"].pack(side="left", padx=2)
-        self.tool_buttons["picker"] = ctk.CTkButton(
-            tool_frame, text="Pick", width=70, height=28,
-            command=lambda: self._set_tool("picker")
-        )
-        self.tool_buttons["picker"].pack(side="left", padx=2)
-        self._tool_default_fg = {
-            name: btn.cget("fg_color")
-            for name, btn in self.tool_buttons.items()
-        }
-
-        size_frame = ctk.CTkFrame(left, fg_color="transparent")
-        size_frame.pack(fill="x", padx=10, pady=(0, 6))
-        ctk.CTkLabel(size_frame, text="Tool size:").pack(side="left")
-        self.tool_size_var = tk.StringVar(
-            value=str(self._get_config_value("tool_size", 1))
-        )
-        self.tool_size_entry = tk.Spinbox(
-            size_frame,
-            from_=1,
-            to=9999,
-            width=6,
-            textvariable=self.tool_size_var,
-            command=self._apply_tool_size
-        )
-        self.tool_size_entry.pack(side="left", padx=6)
-        self.tool_size_entry.bind("<KeyRelease>", lambda _e: self._apply_tool_size())
-
-        color_frame = ctk.CTkFrame(left, fg_color="transparent")
-        color_frame.pack(fill="x", padx=10, pady=(0, 6))
-        ctk.CTkLabel(color_frame, text="Color:").pack(side="left")
-        self.color_button = ctk.CTkButton(
-            color_frame,
-            text="",
-            width=28,
-            height=28,
-            command=self._pick_color
-        )
-        self.color_button.pack(side="left", padx=6)
-        self._set_draw_color_from_hex("#000000")
-
-        self.grid_toggle_var = tk.BooleanVar(
-            value=self._get_config_value("grid_visible", True)
-        )
-        self.grid_toggle = ctk.CTkCheckBox(
-            left,
-            text="Show grid",
-            variable=self.grid_toggle_var,
-            command=self._apply_grid_toggle
-        )
-        self.grid_toggle.pack(anchor="w", padx=10, pady=(0, 6))
-
-        self.magic_threshold = tk.IntVar(
-            value=self._get_config_value("magic_wand_threshold", 5)
-        )
-        self.magic_label = ctk.CTkLabel(left, text=f"Wand threshold: {self.magic_threshold.get()}")
-        self.magic_label.pack(anchor="w", padx=10, pady=(0, 2))
-        self._magic_label_color = self.magic_label.cget("text_color")
-        self.magic_slider = ctk.CTkSlider(
-            left,
-            from_=0,
-            to=30,
-            number_of_steps=30,
-            command=self._apply_magic_threshold
-        )
-        self.magic_slider.set(self.magic_threshold.get())
-        self.magic_slider.pack(fill="x", padx=10, pady=(0, 6))
-
-        history_frame = ctk.CTkFrame(left, fg_color="transparent")
-        history_frame.pack(fill="x", padx=10, pady=(0, 8))
-        self.undo_button = ctk.CTkButton(
-            history_frame, text="Undo", width=70, command=self._undo
-        )
-        self.undo_button.pack(side="left", padx=2)
-        self.redo_button = ctk.CTkButton(
-            history_frame, text="Redo", width=70, command=self._redo
-        )
-        self.redo_button.pack(side="left", padx=2)
-
-        # Bottom buttons
-        bottom = ctk.CTkFrame(left, fg_color="transparent")
-        bottom.pack(fill="x", padx=10, pady=(10, 0))
-        self.cancel_button = ctk.CTkButton(bottom, text="Cancel", command=self._on_cancel)
-        self.cancel_button.pack(side="left", expand=True, fill="x", padx=2)
-        self.apply_button = ctk.CTkButton(bottom, text="Apply", command=self._on_apply)
-        self.apply_button.pack(side="left", expand=True, fill="x", padx=2)
-
-        self._set_edit_controls_state(False)
-        tool = self._get_config_value("tool", "brush")
-        if tool not in self.tool_buttons:
-            tool = "brush"
-        self._set_tool(tool)
-        self._bind_shortcuts()
-
-    def _section_label(self, parent, text: str):
-        label = ctk.CTkLabel(parent, text=text, font=("Arial", 12, "bold"))
-        label.pack(anchor="w", padx=10, pady=(8, 2))
+        raise NotImplementedError
 
     def _get_config_value(self, key: str, default):
         if not self.config_mgr:
@@ -829,23 +658,6 @@ class PixelizationEditorDialog(ctk.CTkToplevel):
             self.geometry(f"{w}x{h}+{x}+{y}")
         else:
             self.geometry(f"{w}x{h}")
-
-    def _enable_maximize_box(self):
-        if os.name != "nt":
-            return
-        try:
-            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
-            if not hwnd:
-                return
-            GWL_STYLE = -16
-            WS_MAXIMIZEBOX = 0x00010000
-            WS_THICKFRAME = 0x00040000
-            style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_STYLE)
-            style |= WS_MAXIMIZEBOX | WS_THICKFRAME
-            ctypes.windll.user32.SetWindowLongW(hwnd, GWL_STYLE, style)
-            ctypes.windll.user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0027)
-        except Exception:
-            return
 
     def _save_geometry(self):
         if not self.config_mgr:

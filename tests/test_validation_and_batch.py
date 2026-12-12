@@ -14,6 +14,35 @@ from pixelization import pixelize_regular
 from processing_config import ConfigValidationError, validate_config
 
 
+class OutputSafetyTests(unittest.TestCase):
+    def test_failed_encode_preserves_existing_file(self):
+        from utils import save_image_atomic
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'existing.png'
+            path.write_bytes(b'previous')
+            def fail(target):
+                Path(target).write_bytes(b'incomplete')
+                raise OSError('disk full')
+            image = Image.new('RGB', (4, 4))
+            with patch.object(image, 'save', side_effect=fail), self.assertRaises(OSError):
+                save_image_atomic(image, path)
+            self.assertEqual(path.read_bytes(), b'previous')
+            self.assertEqual(list(Path(folder).iterdir()), [path])
+
+    def test_same_folder_or_image_cannot_overwrite_source(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'source.png'
+            Image.new('RGB', (4, 4)).save(path)
+            original = path.read_bytes()
+            config = validate_config({'input': str(path), 'output': str(path)}, Path('job.json'))
+            self.assertFalse(cli.process_single_image(config))
+            config.update(input=folder, output=folder)
+            with patch.object(cli, 'process_single_image') as process:
+                self.assertFalse(cli.process_folder(config))
+                process.assert_not_called()
+            self.assertEqual(path.read_bytes(), original)
+
+
 class ValidationTests(unittest.TestCase):
     def validate(self, **sections):
         return validate_config(sections, Path('job.json'), skip_input_check=True)
@@ -24,6 +53,11 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(result['pixelization']['max_size'], 8)
         self.assertEqual(result['palette']['num_colors'], 4)
         self.assertEqual(result['final_resize']['multiplier'], 3)
+
+    def test_reference_palette_is_relative_to_job_file(self):
+        job = Path('jobs/example.json').resolve()
+        config = validate_config({'palette': {'source': 'file:ref.png'}}, job, skip_input_check=True)
+        self.assertEqual(config['palette']['source'], 'file:' + str(job.parent / 'ref.png'))
 
     def test_bad_numbers_are_rejected(self):
         for section, field, bad_values in (

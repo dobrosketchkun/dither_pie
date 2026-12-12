@@ -5,6 +5,7 @@ Use this as a standalone library or import it from your application.
 """
 
 import math
+import os
 import numpy as np
 from enum import Enum
 from typing import List, Tuple, Optional, Dict, Any
@@ -13,7 +14,6 @@ from scipy.spatial import KDTree
 from scipy.ndimage import uniform_filter, distance_transform_edt
 from runtime_config import configure_windows_cpu_detection
 configure_windows_cpu_detection()
-import heapq
 
 try:
     from numba import njit
@@ -21,6 +21,16 @@ try:
 except Exception:
     njit = None
     _NUMBA_AVAILABLE = False
+
+
+# Pool workers receive a per-process budget in video_processor. Large single
+# images may still use the full CPU. Small queries cost more to split than run.
+_query_thread_limit = os.cpu_count() or 1
+
+
+def _query_workers(pixels):
+    return max(1, min(_query_thread_limit, len(pixels) // 4096))
+
 
 # -------------------- Public API --------------------
 
@@ -380,7 +390,7 @@ class NoDitherStrategy(BaseDitherStrategy):
                image_size: Tuple[int, int],
                mask: Optional[np.ndarray] = None) -> np.ndarray:
         tree = KDTree(palette_arr)
-        _, idx = tree.query(pixels, k=1, workers=-1)
+        _, idx = tree.query(pixels, k=1, workers=_query_workers(pixels))
         return palette_arr[idx, :]
 
 
@@ -401,7 +411,7 @@ class MatrixDitherStrategy(BaseDitherStrategy):
         h, w = image_size
         tree = KDTree(palette_arr)
         # nearest 2 palette colors
-        distances, indices = tree.query(pixels, k=2, workers=-1)
+        distances, indices = tree.query(pixels, k=2, workers=_query_workers(pixels))
         dist_sq = distances ** 2
         dist_nearest = dist_sq[:, 0]
         dist_second = dist_sq[:, 1]
@@ -598,7 +608,7 @@ class InterleavedGradientNoiseDitherStrategy(BaseDitherStrategy):
         h, w = image_size
         tree = KDTree(palette_arr)
 
-        distances, indices = tree.query(pixels, k=2, workers=-1)
+        distances, indices = tree.query(pixels, k=2, workers=_query_workers(pixels))
         dist_sq = distances ** 2
         dist_nearest = dist_sq[:, 0]
         dist_second = dist_sq[:, 1]
@@ -798,7 +808,7 @@ class PolkaDotDitherStrategy(BaseDitherStrategy):
                mask: Optional[np.ndarray] = None) -> np.ndarray:
         h, w = image_size
         tree = KDTree(palette_arr)
-        distances, indices = tree.query(pixels, k=2, workers=-1)
+        distances, indices = tree.query(pixels, k=2, workers=_query_workers(pixels))
         dist_sq = distances ** 2
         dist_nearest = dist_sq[:, 0]
         dist_second = dist_sq[:, 1]
@@ -970,7 +980,7 @@ class WaveletDitherStrategy(BaseDitherStrategy):
         # final pass: pick from palette
         flat_final = result_3d.reshape((-1, 3))
         tree = KDTree(palette_arr)
-        distances, indices = tree.query(flat_final, k=2, workers=-1)
+        distances, indices = tree.query(flat_final, k=2, workers=_query_workers(flat_final))
         dist_sq = distances ** 2
         dn = dist_sq[:, 0]
         ds = dist_sq[:, 1]
@@ -1915,7 +1925,7 @@ class ColorReducer:
 
     @staticmethod
     def median_cut(colors: List[Tuple[int, int, int]], depth: int) -> List[Tuple[int, int, int]]:
-        if depth == 0 or len(colors) == 0:
+        if depth <= 0 or len(colors) <= 1:
             if not colors:
                 return [(0, 0, 0)]
             avg = tuple(int(sum(c) / len(c)) for c in zip(*colors))
@@ -1936,17 +1946,29 @@ class ColorReducer:
         contribute. Used to keep invisible pixels from shaping the palette.
         Falls back to the whole image if the mask selects nothing.
         """
-        image = image.convert('RGB')
-        if mask is None or not np.any(mask):
-            unique_cols = list(set(image.getdata()))
-        else:
-            selected = np.array(image)[mask]
-            unique_cols = [tuple(int(v) for v in c)
-                           for c in np.unique(selected, axis=0)]
-        if num_colors < 1:
-            num_colors = 1
-        depth = int(math.log2(num_colors)) if num_colors > 1 else 0
-        return ColorReducer.median_cut(unique_cols, depth)
+        # Sort packed RGB values in NumPy. A Python set of RGB tuples can
+        # consume hundreds of MB on a photograph and block Tk through the GIL.
+        rgb = image if image.mode == 'RGB' else image.convert('RGB')
+        packed = np.asarray(rgb.convert('RGBA')).view('<u4')[..., 0]
+        if mask is not None and np.any(mask):
+            packed = packed[mask]
+        unique = np.unique(packed)
+        colors = unique.view(np.uint8).reshape(-1, 4)[:, :3]
+        if not len(colors):
+            return [(0, 0, 0)]
+
+        def split(group, count):
+            if count == 1:
+                return [tuple(map(int, group.mean(axis=0)))]
+            # Proportional halves support non-power-of-two requests and
+            # keep every bucket nonempty, even on flat or tiny images.
+            channel = np.ptp(group, axis=0).argmax()
+            ordered = group[group[:, channel].argsort(kind='stable')]
+            left = count // 2
+            mid = len(group) * left // count
+            return split(ordered[:mid], left) + split(ordered[mid:], count - left)
+
+        return split(colors, min(len(colors), max(1, num_colors)))
 
     @staticmethod
     def generate_kmeans_palette(img: Image.Image, num_colors: int,
@@ -1962,14 +1984,15 @@ class ColorReducer:
         else:
             pix = arr.reshape(-1, 3)
         if len(pix) > 10000:
-            import random
-            idx = random.sample(range(len(pix)), 10000)
-            pix = pix[idx]
+            rng = np.random.default_rng(random_state)
+            pix = pix[rng.choice(len(pix), 10000, replace=False)]
+        unique = np.unique(pix, axis=0)
+        if len(unique) <= num_colors:
+            return [tuple(map(int, color)) for color in unique]
         from sklearn.cluster import KMeans
         km = KMeans(n_clusters=num_colors, random_state=random_state)
         km.fit(pix)
-        centers = km.cluster_centers_.astype(int)
-        return [tuple(c) for c in centers]
+        return [tuple(map(int, center)) for center in km.cluster_centers_]
 
     @staticmethod
     def generate_uniform_palette(num_colors: int) -> List[Tuple[int, int, int]]:
@@ -2026,7 +2049,8 @@ def has_actual_transparency(image: Image.Image) -> bool:
     """
     if not image_has_alpha_channel(image):
         return False
-    return image.convert('RGBA').getchannel('A').getextrema()[0] < 255
+    rgba = image if image.mode == 'RGBA' else image.convert('RGBA')
+    return rgba.getchannel('A').getextrema()[0] < 255
 
 
 def split_alpha(image: Image.Image) -> Tuple[Image.Image, Optional[np.ndarray]]:
@@ -2042,12 +2066,12 @@ def split_alpha(image: Image.Image) -> Tuple[Image.Image, Optional[np.ndarray]]:
     """
     if not image_has_alpha_channel(image):
         return image.convert('RGB'), None
-    rgba = image.convert('RGBA')
-    alpha = np.array(rgba.getchannel('A'), dtype=np.uint8)
+    rgba = image if image.mode == 'RGBA' else image.convert('RGBA')
+    alpha = np.asarray(rgba.getchannel('A'), dtype=np.uint8)
     if alpha.min() == 255:
         # RGBA mode, but nothing is actually transparent.
         return rgba.convert('RGB'), None
-    return Image.fromarray(np.array(rgba)[:, :, :3], 'RGB'), alpha
+    return rgba.convert('RGB'), alpha
 
 
 def bleed_fill(rgb: np.ndarray, opaque: np.ndarray) -> np.ndarray:
@@ -2179,7 +2203,7 @@ class ImageDitherer:
         px = rgb_original_8[transparent].astype(np.float32)
         if self.use_gamma:
             px = np.clip(DitherUtils.srgb_to_linear(px / 255.0) * 255.0, 0, 255)
-        _, idx = KDTree(palette_arr).query(px, k=1, workers=-1)
+        _, idx = KDTree(palette_arr).query(px, k=1, workers=_query_workers(px))
         out_8[transparent] = palette_arr[idx]
         return out_8
 

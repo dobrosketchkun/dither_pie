@@ -16,7 +16,6 @@ from dithering_lib import DitherMode
 from ui.modern.app import ModernApp, Preferences
 from ui.modern.dialogs import ModeGallery, CommandPalette
 from ui.modern.processing import DitherRequest
-from ui.pixelization_editor import PixelizationEditorDialog
 from ui.modern.editor import ModernPixelizationEditor
 from utils import PaletteManager
 from video_processor import VideoProcessor
@@ -32,8 +31,8 @@ class ModernGUITests(unittest.TestCase):
         self.config = ConfigManager(str(self.root / 'config.json'))
         self.palette = PaletteManager(str(self.root / 'palette.json'))
         self.palette.add_palette('Test', ['#000000', '#ffffff'])
-        with patch('dither_pie_gui.ConfigManager', return_value=self.config), \
-             patch('dither_pie_gui.PaletteManager', return_value=self.palette):
+        with patch('ui.modern.app.ConfigManager', return_value=self.config), \
+             patch('ui.modern.app.PaletteManager', return_value=self.palette):
             self.app = ModernApp()
         self.addCleanup(self.app.destroy)
         self.errors = []
@@ -50,7 +49,7 @@ class ModernGUITests(unittest.TestCase):
     def finish(self):
         until = time.monotonic() + 30
         jobs = (self.app._image_jobs, self.app._preview_jobs, self.app._video_jobs, self.app._palette_jobs)
-        while (any(j._running or j._pending for j in jobs) or self.app._preview_after is not None
+        while (any(j.busy for j in jobs) or self.app._preview_after is not None
                or self.app._palette_open_after is not None):
             self.assertLess(time.monotonic(), until, 'Job timed out')
             self.pump()
@@ -135,8 +134,7 @@ class ModernGUITests(unittest.TestCase):
         self.assertEqual(app.dithered_image.getchannel('A').tobytes(), app.pixelized_image.getchannel('A').tobytes())
         output = self.root / 'output.png'
         app.final_resize_var.set(True)
-        with patch('dither_pie_gui.filedialog.asksaveasfilename', return_value=str(output)), \
-             patch('dither_pie_gui.messagebox.showinfo'):
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(output)):
             app.save_image()
         with Image.open(output) as saved:
             self.assertEqual(saved.size, (24, 16))
@@ -144,6 +142,8 @@ class ModernGUITests(unittest.TestCase):
         app._use_original()
         self.finish()
         self.assertIsNone(app.pixelized_image)
+        self.assertIsNone(app.last_palette)
+        self.assertIsNone(app._rendered_request)
 
     def test_all_real_parameter_schemas_and_numeric_arrows(self):
         for mode in DitherMode:
@@ -175,7 +175,7 @@ class ModernGUITests(unittest.TestCase):
         app = self.app
         visited = []
         def apply_editor():
-            dialog = next(w for w in app.winfo_children() if isinstance(w, PixelizationEditorDialog))
+            dialog = next(w for w in app.winfo_children() if isinstance(w, ModernPixelizationEditor))
             self.assertIsInstance(dialog, ModernPixelizationEditor)
             self.assertTrue(dialog._head.winfo_ismapped())
             visited.append(dialog)
@@ -189,77 +189,75 @@ class ModernGUITests(unittest.TestCase):
         self.assertEqual(len(visited), 1)
         self.assertEqual(app.pixelized_image.mode, 'RGBA')
         self.assertEqual(app.pixelized_image.getpixel((1, 0))[3], 0)
-        self.assertEqual(app.pixelization_cache['method'], 'editor')
+        self.assertEqual(app._pixelization_method, 'editor')
 
     def test_editor_shift_drag_bindings_move_image_and_grid_without_jumping(self):
         source = Image.new('RGB', (128, 128), (40, 80, 120))
-        for editor_type in (PixelizationEditorDialog, ModernPixelizationEditor):
-            dialog = editor_type(self.app, source, config=self.config)
-            self.pump(.3)
-            canvas = dialog.canvas
-            for zoom in (1, 30):
-                for tool in ('brush', 'picker'):
-                    for button, mask in ((1, 0x100), (3, 0x400)):
-                        with self.subTest(editor=editor_type.__name__, zoom=zoom, tool=tool, button=button):
-                            canvas.zoom_factor = zoom
-                            canvas.preview_grid_scale = 5
-                            canvas.offset_x, canvas.offset_y = -20.25, 17.5
-                            canvas.preview_grid_offset_x, canvas.preview_grid_offset_y = 47.25, -16.5
-                            canvas.pan_start_x = canvas.pan_start_y = -9999
-                            canvas._last_pan_event = None
-                            canvas._auto_fit_on_resize = False
-                            canvas.tool = tool
-                            canvas.update_view()
-                            before_image = canvas._get_image_draw_rect()
-                            before_grid = canvas._get_preview_grid_rect()
-                            canvas.event_generate(f'<ButtonPress-{button}>', x=200, y=150, state=1)
-                            canvas.event_generate(f'<B{button}-Motion>', x=220, y=163, state=1 | mask)
-                            canvas.event_generate(f'<ButtonRelease-{button}>', x=220, y=163, state=1)
-                            self.pump(.02)
-                            after_image = canvas._get_image_draw_rect()
-                            after_grid = canvas._get_preview_grid_rect()
-                            self.assertEqual(after_image[0] - before_image[0], 20)
-                            self.assertEqual(after_image[1] - before_image[1], 13)
-                            self.assertEqual(after_grid[0] - before_grid[0], 20)
-                            self.assertEqual(after_grid[1] - before_grid[1], 13)
-                            self.assertIsNone(canvas._last_pan_event)
-            dialog._on_cancel()
-            self.pump(.05)
+        dialog = ModernPixelizationEditor(self.app, source, config=self.config)
+        self.pump(.3)
+        canvas = dialog.canvas
+        for zoom in (1, 30):
+            for tool in ('brush', 'picker'):
+                for button, mask in ((1, 0x100), (3, 0x400)):
+                    with self.subTest(editor=ModernPixelizationEditor.__name__, zoom=zoom, tool=tool, button=button):
+                        canvas.zoom_factor = zoom
+                        canvas.preview_grid_scale = 5
+                        canvas.offset_x, canvas.offset_y = -20.25, 17.5
+                        canvas.preview_grid_offset_x, canvas.preview_grid_offset_y = 47.25, -16.5
+                        canvas.pan_start_x = canvas.pan_start_y = -9999
+                        canvas._last_pan_event = None
+                        canvas._auto_fit_on_resize = False
+                        canvas.tool = tool
+                        canvas.update_view()
+                        before_image = canvas._get_image_draw_rect()
+                        before_grid = canvas._get_preview_grid_rect()
+                        canvas.event_generate(f'<ButtonPress-{button}>', x=200, y=150, state=1)
+                        canvas.event_generate(f'<B{button}-Motion>', x=220, y=163, state=1 | mask)
+                        canvas.event_generate(f'<ButtonRelease-{button}>', x=220, y=163, state=1)
+                        self.pump(.02)
+                        after_image = canvas._get_image_draw_rect()
+                        after_grid = canvas._get_preview_grid_rect()
+                        self.assertEqual(after_image[0] - before_image[0], 20)
+                        self.assertEqual(after_image[1] - before_image[1], 13)
+                        self.assertEqual(after_grid[0] - before_grid[0], 20)
+                        self.assertEqual(after_grid[1] - before_grid[1], 13)
+                        self.assertIsNone(canvas._last_pan_event)
+        dialog._on_cancel()
+        self.pump(.05)
 
     def test_editor_high_zoom_keeps_raster_and_grid_within_viewport(self):
         source = Image.new('RGBA', (1024, 1024), (40, 80, 120, 255))
-        for editor_type in (PixelizationEditorDialog, ModernPixelizationEditor):
-            with self.subTest(editor=editor_type.__name__):
-                dialog = editor_type(self.app, source, config=self.config)
-                self.pump(.2)
-                canvas = dialog.canvas
-                canvas.zoom_factor = 30
-                canvas.preview_grid_scale = 10
-                canvas._auto_fit_on_resize = False
-                canvas.update_view()
-                self.assertLessEqual(canvas.displayed_image.width(), canvas.winfo_width() + 1)
-                self.assertLessEqual(canvas.displayed_image.height(), canvas.winfo_height() + 1)
-                self.assertLess(len(canvas.find_withtag('grid')), 100)
-                dialog.grid_w = dialog.grid_h = 64
-                canvas.set_grid(64, 64)
-                dialog._conversion_done([[(40, 80, 120)] * 64 for _ in range(64)], None)
-                canvas.zoom_factor = 30
-                canvas.update_view()
-                photo = canvas.displayed_image
-                from types import SimpleNamespace
-                event = SimpleNamespace(x=canvas.winfo_width() // 2, y=canvas.winfo_height() // 2)
-                canvas._on_motion(event)
-                self.assertIs(canvas.displayed_image, photo, 'Hover must not resample the image')
-                canvas.set_draw_color((1, 2, 3))
-                canvas.set_tool('brush')
-                cell = canvas._canvas_to_cell(event.x, event.y)
-                canvas._on_left_down(event)
-                canvas._on_left_up(event)
-                self.assertEqual(canvas.pixel_colors[cell[1]][cell[0]], (1, 2, 3))
-                canvas.undo()
-                self.assertEqual(canvas.pixel_colors[cell[1]][cell[0]], (40, 80, 120))
-                dialog._on_cancel()
-                self.pump(.05)
+        with self.subTest(editor=ModernPixelizationEditor.__name__):
+            dialog = ModernPixelizationEditor(self.app, source, config=self.config)
+            self.pump(.2)
+            canvas = dialog.canvas
+            canvas.zoom_factor = 30
+            canvas.preview_grid_scale = 10
+            canvas._auto_fit_on_resize = False
+            canvas.update_view()
+            self.assertLessEqual(canvas.displayed_image.width(), canvas.winfo_width() + 1)
+            self.assertLessEqual(canvas.displayed_image.height(), canvas.winfo_height() + 1)
+            self.assertLess(len(canvas.find_withtag('grid')), 100)
+            dialog.grid_w = dialog.grid_h = 64
+            canvas.set_grid(64, 64)
+            dialog._conversion_done([[(40, 80, 120)] * 64 for _ in range(64)], None)
+            canvas.zoom_factor = 30
+            canvas.update_view()
+            photo = canvas.displayed_image
+            from types import SimpleNamespace
+            event = SimpleNamespace(x=canvas.winfo_width() // 2, y=canvas.winfo_height() // 2)
+            canvas._on_motion(event)
+            self.assertIs(canvas.displayed_image, photo, 'Hover must not resample the image')
+            canvas.set_draw_color((1, 2, 3))
+            canvas.set_tool('brush')
+            cell = canvas._canvas_to_cell(event.x, event.y)
+            canvas._on_left_down(event)
+            canvas._on_left_up(event)
+            self.assertEqual(canvas.pixel_colors[cell[1]][cell[0]], (1, 2, 3))
+            canvas.undo()
+            self.assertEqual(canvas.pixel_colors[cell[1]][cell[0]], (40, 80, 120))
+            dialog._on_cancel()
+            self.pump(.05)
 
     def test_editor_conversion_runs_off_ui_and_closes_safely(self):
         from threading import get_ident
@@ -350,6 +348,28 @@ class ModernGUITests(unittest.TestCase):
         self.assertEqual(info['fps_fraction'], '24000/1001')
         self.assertFalse(app.status_bar._progress_shown)
 
+    def test_failed_load_preserves_previous_exportable_preview(self):
+        self.load()
+        app = self.app
+        app.palette_var.set('Test')
+        self.finish()
+        previous = app.dithered_image
+        self.assertIsNotNone(previous)
+        with patch('tkinter.messagebox.showerror') as error:
+            app.load_image(str(self.root / 'missing.png'))
+            self.finish()
+            error.assert_called_once()
+        self.assertIs(app.dithered_image, previous)
+        self.assertFalse(app._preview_dirty)
+
+    def test_close_saves_settings_and_stops_jobs(self):
+        app = self.app
+        app.gamma_var.set(True)
+        app._on_closing()
+        self.assertTrue(app._closing)
+        self.assertTrue(ConfigManager(self.config.config_file).get('defaults', 'use_gamma'))
+        self.assertTrue(app._import_jobs._closed)
+
     def test_late_preview_cannot_replace_new_source(self):
         from threading import Event
         started, release = Event(), Event()
@@ -384,7 +404,7 @@ class ModernGUITests(unittest.TestCase):
         self.assertIsNotNone(app.pixelized_image)
         self.assertIsNone(app.dithered_image)
         self.assertIsNone(app.last_palette)
-        self.assertFalse(app._preview_enabled_for_source)
+        self.assertFalse(app._preview_dirty)
         app.gamma_var.set(not app.gamma_var.get())
         app._request_preview()
         self.finish()
@@ -407,6 +427,9 @@ class ModernGUITests(unittest.TestCase):
             self.assertTrue(started.is_set())
             self.assertTrue(app.preview_activity.winfo_ismapped())
             self.assertIsNotNone(app.status_bar._spin_after)
+            with patch('tkinter.filedialog.asksaveasfilename') as choose_path:
+                app.save_image()
+                choose_path.assert_not_called()
             release.set()
             self.finish()
         self.assertEqual(app.display_state, 'dithered')

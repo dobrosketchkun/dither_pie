@@ -1,20 +1,17 @@
 """Prototype-style editor controls backed by the production editing canvas."""
 import tkinter as tk
 import customtkinter as ctk
-from ui.pixelization_editor import PixelizationEditorDialog, PixelizationEditorCanvas
+from ui.pixelization_editor import PixelizationEditorBase, PixelizationEditorCanvas
 from . import theme as T, winchrome
 from .modal import Dialog
 from .widgets import Btn, Card, Label, SliderField
 
 
-class ModernPixelizationEditor(winchrome.StableTitlebar, PixelizationEditorDialog):
+class ModernPixelizationEditor(winchrome.StableTitlebar, PixelizationEditorBase):
     _apply_chrome = Dialog._apply_chrome
     _drag_press = Dialog._drag_press
     _drag_motion = Dialog._drag_motion
     _drag_release = Dialog._drag_release
-
-    def _enable_maximize_box(self):
-        self._apply_chrome()
 
     def _build_ui(self):
         self.configure(fg_color=T.c('bg'))

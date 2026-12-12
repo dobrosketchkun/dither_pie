@@ -132,6 +132,10 @@ def validate_config(config: Dict[str, Any], config_path: Path, skip_input_check:
         if not path.is_absolute():
             path = Path(config_path).parent / path
         config[name] = str(path.resolve())
+    if source.startswith('file:'):
+        reference = Path(source[5:])
+        if not reference.is_absolute():
+            pal['source'] = 'file:' + str((Path(config_path).parent / reference).resolve())
     if not skip_input_check and not Path(config['input']).exists():
         raise ConfigValidationError(f"Input file/directory not found: {config['input']}")
     return config
@@ -192,5 +196,3 @@ def detect_mode(input_path: Path) -> str:
         return "image"
     else:
         raise ConfigValidationError(f"Cannot determine mode for file extension: {ext}")
-
-

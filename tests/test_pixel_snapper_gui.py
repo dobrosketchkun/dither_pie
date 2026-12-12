@@ -1,4 +1,4 @@
-"""Real-widget coverage for standalone snapping in both GUI designs."""
+"""Real-widget coverage for standalone snapping."""
 import gc
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,9 +11,7 @@ import numpy as np
 from PIL import Image
 
 from config_manager import ConfigManager
-from dither_pie_gui import DitheringApp
 from ui.modern.app import ModernApp
-from ui.pixel_snapper import PixelSnapperDialog
 from ui.modern.pixel_snapper import ModernPixelSnapperDialog
 from ui.snapper_color import SnapColorDialog
 from utils import PaletteManager
@@ -23,13 +21,13 @@ class SnapperGUITests(unittest.TestCase):
     def test_full_color_video_palette_edit_and_reset_wait_for_preview(self):
         from pixel_snapper import SnapSettings
         from video_snapper import VideoSnapPlan
-        def scenario(app, modern, errors):
+        def scenario(app, errors):
             source = app.current_image
             plan = VideoSnapPlan(source.size, tuple(range(0, source.width + 1, 4)),
                                  tuple(range(0, source.height + 1, 4)), 4,
                                  ((20, 60, 90), (200, 50, 80)), SnapSettings(pixel_size=4),
                                  preserve_colors=True)
-            dialog_type = ModernPixelSnapperDialog if modern else PixelSnapperDialog
+            dialog_type = ModernPixelSnapperDialog
             with patch('video_snapper.analyze_video_snap', return_value=plan):
                 dialog = dialog_type(app, source, config=app.config, video_path='gradient.mp4')
                 self.finish_dialog(app, dialog)
@@ -49,32 +47,26 @@ class SnapperGUITests(unittest.TestCase):
             self.assertTrue(dialog._preview_video_plan.preserve_colors)
             self.assertIn('Suggested', dialog.palette_label.cget('text'))
             dialog.close()
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
-    def test_animated_gif_snapper_preview_and_export_in_both_designs(self):
+    def test_animated_gif_snapper_preview_and_export(self):
         from test_video_snapper import make_gif
         from video_snapper import gif_info
-        def scenario(app, modern, errors):
+        def scenario(app, errors):
             source = Path(app.config.config_file).parent / 'animation.gif'
             make_gif(source)
-            if modern:
-                app.load_image(str(source))
-                deadline = time.monotonic() + 20
-                while app._image_jobs._running or app._image_jobs._pending:
-                    self.assertLess(time.monotonic(), deadline)
-                    app.update()
-                    time.sleep(.01)
-            else:
-                with patch('tkinter.filedialog.askopenfilename', return_value=str(source)):
-                    app.load_image()
+            app.load_image(str(source))
+            deadline = time.monotonic() + 20
+            while app._image_jobs._running or app._image_jobs._pending:
+                self.assertLess(time.monotonic(), deadline)
+                app.update()
+                time.sleep(.01)
             self.assertTrue(app.is_video)
             self.assertEqual(app.btn_pixel_snapper.cget('state'), 'normal')
             deadline = time.monotonic() + 20
             def apply_ready():
                 dialogs = [child for child in app.winfo_children()
-                           if isinstance(child, (PixelSnapperDialog, ModernPixelSnapperDialog))]
+                           if isinstance(child, ModernPixelSnapperDialog)]
                 if dialogs and dialogs[0].preview_result is not None:
                     dialog = dialogs[0]
                     self.assertIsNotNone(dialog._base_video_plan)
@@ -98,40 +90,28 @@ class SnapperGUITests(unittest.TestCase):
             self.assertIsNotNone(app._snapper_plan)
             self.assertIsNone(app.last_palette, 'Snapper export must not require extra dithering')
             output = source.parent / 'export.gif'
-            class ImmediateThread:
-                def __init__(self, target, **kwargs):
-                    self.target = target
-                def start(self):
-                    self.target()
             with patch('tkinter.filedialog.asksaveasfilename', return_value=str(output)), \
                     patch('tkinter.messagebox.showinfo'), patch('tkinter.messagebox.showerror') as error:
-                if modern:
-                    app._apply_to_video_workflow()
-                    deadline = time.monotonic() + 20
-                    while app._video_jobs._running or app._video_jobs._pending:
-                        self.assertLess(time.monotonic(), deadline)
-                        app.update()
-                        time.sleep(.01)
-                else:
-                    with patch('dither_pie_gui.threading.Thread', ImmediateThread):
-                        app._apply_to_video_workflow()
+                app._apply_to_video_workflow()
+                deadline = time.monotonic() + 20
+                while app._video_jobs._running or app._video_jobs._pending:
+                    self.assertLess(time.monotonic(), deadline)
                     app.update()
+                    time.sleep(.01)
                 error.assert_not_called()
             self.assertTrue(output.exists())
             self.assertEqual(gif_info(output)['durations'], (20, 70, 40))
             with Image.open(output) as animation:
                 animation.seek(1)
                 self.assertEqual(animation.convert('RGBA').getpixel((3, 3)), (3, 4, 5, 255))
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
     def test_auto_color_count_and_manual_override_wait_for_update(self):
-        def scenario(app, modern, errors):
+        def scenario(app, errors):
             # Older preferences stored only a manual count. It must no longer
             # override the new default; retain it in the manual field instead.
             app.config.set('pixel_snapper', 'num_colors', value=32)
-            dialog_type = ModernPixelSnapperDialog if modern else PixelSnapperDialog
+            dialog_type = ModernPixelSnapperDialog
             dialog = dialog_type(app, app.current_image, config=app.config)
             self.finish_dialog(app, dialog)
             self.assertTrue(dialog.auto_colors_var.get())
@@ -156,15 +136,13 @@ class SnapperGUITests(unittest.TestCase):
             dialog._apply()
             self.assertIsNone(app.config.get('pixel_snapper', 'num_colors'))
             self.assertTrue(app.config.get('pixel_snapper', 'auto_colors'))
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
-    def test_add_delete_and_image_picker_in_both_designs(self):
-        def scenario(app, modern, errors):
+    def test_add_delete_and_image_picker(self):
+        def scenario(app, errors):
             app.config.set('pixel_snapper', 'num_colors', value=1)
             app.config.set('pixel_snapper', 'auto_colors', value=False)
-            dialog_type = ModernPixelSnapperDialog if modern else PixelSnapperDialog
+            dialog_type = ModernPixelSnapperDialog
             dialog = dialog_type(app, app.current_image, config=app.config)
             self.finish_dialog(app, dialog)
             self.assertEqual(len(dialog.palette_colors), 1)
@@ -212,13 +190,11 @@ class SnapperGUITests(unittest.TestCase):
             self.finish_dialog(app, dialog)
             self.assertFalse(dialog._palette_custom)
             dialog.close()
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
     def test_preview_camera_is_shared_and_survives_resolution_changes(self):
-        def scenario(app, modern, errors):
-            dialog_type = ModernPixelSnapperDialog if modern else PixelSnapperDialog
+        def scenario(app, errors):
+            dialog_type = ModernPixelSnapperDialog
             dialog = dialog_type(app, app.current_image, config=app.config)
             self.finish_dialog(app, dialog)
             source, result = dialog.source_view, dialog.result_view
@@ -238,19 +214,16 @@ class SnapperGUITests(unittest.TestCase):
             self.assertEqual(dialog.preview_result.image.size, (16, 10))
             self.assertEqual(before, (camera.scale, camera.offset_x, camera.offset_y, camera.auto_fit))
             self.assertEqual(source.geometry_of_image()[2:], result.geometry_of_image()[2:])
-            if modern:
-                self.assertEqual(len(app.rail_buttons), 5)
-                self.assertFalse(hasattr(app, 'snapper_rail'))
-                app.select_panel(1)
-                self.assertTrue(app.btn_pixel_snapper.winfo_ismapped())
+            self.assertEqual(len(app.rail_buttons), 5)
+            self.assertFalse(hasattr(app, 'snapper_rail'))
+            app.select_panel(1)
+            self.assertTrue(app.btn_pixel_snapper.winfo_ismapped())
             dialog.close()
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
     def test_swatches_edit_colors_and_reduction_changes_reset_them(self):
-        def scenario(app, modern, errors):
-            dialog_type = ModernPixelSnapperDialog if modern else PixelSnapperDialog
+        def scenario(app, errors):
+            dialog_type = ModernPixelSnapperDialog
             dialog = dialog_type(app, app.current_image, config=app.config)
             self.finish_dialog(app, dialog)
             generated = tuple(dialog.palette_colors)
@@ -283,37 +256,30 @@ class SnapperGUITests(unittest.TestCase):
             self.finish_dialog(app, dialog)
             self.assertEqual(tuple(dialog.palette_colors), generated)
             dialog.close()
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
-    def run_design(self, modern, scenario):
+    def run_scenario(self, scenario):
         gc.collect()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = ConfigManager(str(root / 'config.json'))
             config.set('pixel_snapper', 'pixel_size', value=4)
             palette = PaletteManager(str(root / 'palette.json'))
-            with patch('dither_pie_gui.ConfigManager', return_value=config), \
-                    patch('dither_pie_gui.PaletteManager', return_value=palette):
-                app = ModernApp() if modern else DitheringApp()
+            with patch('ui.modern.app.ConfigManager', return_value=config), \
+                    patch('ui.modern.app.PaletteManager', return_value=palette):
+                app = ModernApp()
             try:
                 errors = []
                 app.report_callback_exception = lambda *args: errors.append(args)
                 source = Image.fromarray(np.tile(np.array([[[20, 60, 90], [200, 150, 30]]], dtype=np.uint8), (5, 4, 1)))
                 source = source.resize((32, 20), Image.Resampling.NEAREST)
                 app.current_image = source
-                app.original_size = source.size
                 app.is_video = False
                 app.source_has_alpha = False
                 app.update()
-                scenario(app, modern, errors)
+                scenario(app, errors)
                 self.assertFalse(errors, errors)
             finally:
-                # CustomTkinter schedules global DPI/appearance polling; cancel
-                # it before replacing a legacy root with the next test root.
-                for token in app.tk.call('after', 'info'):
-                    app.tk.call('after', 'cancel', token)
                 app.destroy()
 
     def finish_dialog(self, app, dialog):
@@ -325,8 +291,8 @@ class SnapperGUITests(unittest.TestCase):
         app.update()
 
     def test_preview_changes_cannot_apply_stale_result_and_cancel_is_inert(self):
-        def scenario(app, modern, errors):
-            dialog_type = ModernPixelSnapperDialog if modern else PixelSnapperDialog
+        def scenario(app, errors):
+            dialog_type = ModernPixelSnapperDialog
             dialog = dialog_type(app, app.current_image, config=app.config)
             self.finish_dialog(app, dialog)
             self.assertIsNotNone(dialog.preview_result)
@@ -342,18 +308,16 @@ class SnapperGUITests(unittest.TestCase):
             dialog.close()
             self.assertIsNone(app.pixelized_image)
             self.assertEqual(app.config.get('pixel_snapper', 'pixel_size'), 4)
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
     def test_direct_operation_applies_and_clears_previous_dithering(self):
-        def scenario(app, modern, errors):
+        def scenario(app, errors):
             old_source = app.current_image.tobytes()
             app.dithered_image = Image.new('RGB', (3, 3))
             deadline = time.monotonic() + 20
             def apply_when_ready():
                 dialogs = [child for child in app.winfo_children()
-                           if isinstance(child, (PixelSnapperDialog, ModernPixelSnapperDialog))]
+                           if isinstance(child, ModernPixelSnapperDialog)]
                 if dialogs and dialogs[0].preview_result is not None:
                     dialogs[0]._apply()
                 elif time.monotonic() < deadline:
@@ -365,24 +329,20 @@ class SnapperGUITests(unittest.TestCase):
             app._on_pixel_snapper()
             self.assertEqual(app.pixelized_image.size, (8, 5))
             self.assertIsNone(app.dithered_image)
-            self.assertEqual(app.pixelization_cache['method'], 'snapper')
+            self.assertEqual(app._pixelization_method, 'snapper')
             self.assertEqual(app.current_image.tobytes(), old_source)
             self.assertEqual(app.display_state, 'pixelized')
-            if modern:
-                self.assertIsNone(app._pixelize_spec)
-            editor_path = ('ui.modern.editor.ModernPixelizationEditor' if modern
-                           else 'dither_pie_gui.PixelizationEditorDialog')
+            self.assertIsNone(app._pixelize_spec)
+            editor_path = 'ui.modern.editor.ModernPixelizationEditor'
             with patch(editor_path, return_value=SimpleNamespace(result_image=None)) as editor, \
                     patch.object(app, 'wait_window'):
                 app._on_pixelization_editor()
             self.assertIs(editor.call_args.args[1], app.pixelized_image)
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)
 
     def test_close_discards_running_work_and_invalid_input_disables_apply(self):
-        def scenario(app, modern, errors):
-            dialog_type = ModernPixelSnapperDialog if modern else PixelSnapperDialog
+        def scenario(app, errors):
+            dialog_type = ModernPixelSnapperDialog
             dialog = dialog_type(app, app.current_image, config=app.config)
             dialog.auto_colors_var.set(False)
             dialog.count_var.set('0')
@@ -397,6 +357,4 @@ class SnapperGUITests(unittest.TestCase):
             while time.monotonic() < end:
                 app.update()
                 time.sleep(.01)
-        for modern in (False, True):
-            with self.subTest(modern=modern):
-                self.run_design(modern, scenario)
+        self.run_scenario(scenario)

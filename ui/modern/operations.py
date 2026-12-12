@@ -2,13 +2,11 @@
 from pathlib import Path
 from queue import Empty
 import random
-import threading
-import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from dithering_lib import DitherMode, PixelizeMethod
 from pixelization import NeuralPixelizer, pixelize_regular
-from utils import has_actual_transparency
+from utils import alpha_save_filetypes, check_save_format, has_actual_transparency, save_image_atomic
 from video_processor import VideoProcessor
 from .processing import DitherRequest, GENERATED, read_image, read_video_frame
 
@@ -20,19 +18,30 @@ class Operations:
             self._on_closing()
         if self._closing:
             return
+        # A failed callback must not stop every future job from being delivered.
+        try:
+            self._deliver_work()
+        finally:
+            if not self._closing:
+                self.after(30, self._poll_work)
+
+    def _deliver_work(self):
         self._image_jobs.poll()
         self._preview_jobs.poll()
         self._palette_jobs.poll()
+        self._import_jobs.poll()
         self._video_jobs.poll()
+        # Rendering every queued progress event can starve input and repaint.
+        latest = None
         try:
             while True:
-                fraction, text = self._progress.get_nowait()
-                if self._video_busy:
-                    self.status_bar.show_progress(fraction)
-                    self.set_status(text, 'busy')
+                latest = self._progress.get_nowait()
         except Empty:
             pass
-        self.after(30, self._poll_work)
+        if latest is not None and self._video_busy:
+            fraction, text = latest
+            self.status_bar.show_progress(fraction)
+            self.set_status(text, 'busy')
 
     def _error(self, error):
         self._refresh_capabilities()
@@ -50,8 +59,6 @@ class Operations:
         self._preview_dirty = True
         if self.current_image is None or self._image_busy:
             return
-        if activate:
-            self._preview_enabled_for_source = True
         if activate or self.live_var.get():
             self._preview_after = self.after(180, lambda: self._on_apply_dithering(activate=True))
             self.set_status('Preparing preview…', 'busy')
@@ -80,14 +87,12 @@ class Operations:
             self._error(error)
             return
         source = self.pixelized_image or self.current_image
-        self._preview_enabled_for_source = True
         self._preview_dirty = True
         view_revision = self._view_revision
         self.set_status('Generating preview…', 'busy')
 
         def done(result):
             self.dithered_image, self.last_palette = result
-            self.last_gamma = request.gamma
             self._rendered_request = request
             self._preview_dirty = False
             if request.palette_name in GENERATED:
@@ -107,7 +112,6 @@ class Operations:
     def _begin_image_job(self, compute, on_result, text):
         self._cancel_preview()
         self._cancel_image_status()
-        self._preview_dirty = True
         self._image_busy = True
         self._refresh_capabilities()
         # A quick decode should not briefly map and animate a progress overlay.
@@ -160,14 +164,8 @@ class Operations:
         self.video_path = str(path) if self.is_video else None
         self._video_info = video_info
         self._last_loaded_file = str(path)
-        self.original_size = image.size
-        self.source_has_alpha = has_actual_transparency(image)
-        self._invalidate_pixelization_cache()
-        self._pixelize_spec = None
-        self.dithered_image = self.last_palette = None
-        self._rendered_request = None
-        self._preview_dirty = False
-        self._preview_enabled_for_source = False
+        self.source_has_alpha = has_actual_transparency(image) or bool(video_info and video_info.get('has_alpha'))
+        self._reset_processing()
         self.config.update_last_path('video' if self.is_video else 'image', str(path))
         self.config.add_recent_file(str(path))
         self.file_label.configure(text=Path(path).name)
@@ -205,15 +203,7 @@ class Operations:
             return (NeuralPixelizer().pixelize(source, size) if method == PixelizeMethod.NEURAL
                     else pixelize_regular(source, size))
         def done(image):
-            self.pixelized_image = image
-            self._snapper_plan = None
-            self.dithered_image = None
-            self.last_palette = self._rendered_request = None
-            self._preview_enabled_for_source = False
-            self._preview_dirty = False
-            self.last_pixelization_method = method
-            self._pixelize_spec = (method.value, size)
-            self._update_pixelization_cache(method, size)
+            self._reset_processing(image, method.value, spec=(method.value, size))
             self.show_view('Pixelized')
             self._update_resize_preview()
             self.set_status('Pixelization complete')
@@ -231,22 +221,17 @@ class Operations:
             return
         self._cancel_preview()
         from .editor import ModernPixelizationEditor
-        source = (self.pixelized_image if self.pixelization_cache.get('method') == 'snapper'
+        source = (self.pixelized_image if self._pixelization_method == 'snapper'
                   else self.current_image)
         dialog = ModernPixelizationEditor(self, source, config=self.config,
-                                           alpha_cutoff=self._get_alpha_cutoff())
+                                           alpha_cutoff=int(self.alpha_cutoff_entry.get()))
         self.wait_window(dialog)
         if dialog.result_image is None:
             return
         result = dialog.result_image
-        self.source_has_alpha = has_actual_transparency(result)
-        self.pixelized_image = result.convert('RGBA' if self.source_has_alpha else 'RGB')
-        self.last_pixelization_method = PixelizeMethod.REGULAR
-        self.pixelization_cache = {'method': 'editor', 'max_size': None,
-            'source_hash': self._compute_image_hash(self.current_image)}
-        self._pixelize_spec = None
-        self.dithered_image = self.last_palette = self._rendered_request = None
-        self._preview_enabled_for_source = self._preview_dirty = False
+        # Neural pixelization always reads the original source.
+        mode = 'RGBA' if has_actual_transparency(result) else 'RGB'
+        self._reset_processing(result.convert(mode), 'editor')
         self.show_view('Pixelized')
         self._update_resize_preview()
         self._refresh_palettes()
@@ -264,57 +249,102 @@ class Operations:
         self.wait_window(dialog)
         if dialog.result_image is None:
             return
-        self.pixelized_image = dialog.result_image
-        self.last_pixelization_method = PixelizeMethod.SNAPPER
-        self.pixelization_cache = {'method': 'snapper', 'max_size': None,
-                                  'source_hash': self._compute_image_hash(self.current_image)}
-        self._pixelize_spec = None
-        self._snapper_plan = dialog.result_plan
-        self.dithered_image = self.last_palette = self._rendered_request = None
-        self._preview_enabled_for_source = self._preview_dirty = False
+        self._reset_processing(dialog.result_image, 'snapper', plan=dialog.result_plan)
         self.show_view('Pixelized')
         self._update_resize_preview()
         self._refresh_palettes()
         self._refresh_capabilities()
         self.set_status('Pixel Snapper applied')
 
+    def _reset_processing(self, image=None, method=None, *, spec=None, plan=None):
+        self._cancel_preview()
+        self.pixelized_image = image
+        self._pixelization_method = method
+        self._pixelize_spec = spec
+        self._snapper_plan = plan
+        self.dithered_image = self.last_palette = self._rendered_request = None
+        self._preview_dirty = False
+
     def _use_original(self):
+        if self.current_image is None:
+            return
         self._image_jobs.invalidate()
         self._cancel_image_status()
         self._image_busy = False
-        self._cancel_preview()
-        self._invalidate_pixelization_cache()
-        self._pixelize_spec = None
-        self.dithered_image = None
-        self._preview_enabled_for_source = False
-        self._preview_dirty = False
-        self.last_palette = self._rendered_request = None
+        self._reset_processing()
         self.show_view('Original')
+        self._update_resize_preview()
         self._refresh_capabilities()
         self._refresh_palettes()
+        self.set_status('Using original size')
+
+    def _update_resize_preview(self, *_):
+        image = self.dithered_image or self.pixelized_image or self.current_image
+        text = ''
+        if self.final_resize_var.get() and image is not None:
+            scale = int(self.resize_multiplier_entry.get())
+            text = f'Result: {image.width * scale} × {image.height * scale}'
+        self.resize_preview_label.configure(text=text)
+
+    def _output_name(self, extension, *, video=False):
+        source = self.video_path if video else self._last_loaded_file
+        parts = [Path(source).stem[:30] if source else ('video' if video else 'image')]
+        if self.pixelized_image and (video or not self.dithered_image):
+            parts.append('pixelized')
+        if self._rendered_request and self.dithered_image:
+            parts.extend((self._rendered_request.mode, f'{len(self.last_palette)}c'))
+            if self._rendered_request.gamma:
+                parts.append('gamma')
+        elif not video and not self.pixelized_image:
+            parts.append('original')
+        return '_'.join(parts) + extension
 
     def save_image(self):
         self._commit_numbers()
-        if self._image_busy or (self.dithered_image is not None and self._preview_dirty):
+        if (self._image_busy or self._preview_after is not None or self._preview_jobs.busy
+                or (self.dithered_image is not None and self._preview_dirty)):
             self.set_status('Update the preview before saving', 'warn')
             return
-        super().save_image()
+        image = self.dithered_image or self.pixelized_image or self.current_image
+        if image is None:
+            self.set_status('Load an image before saving', 'warn')
+            return
+        path = filedialog.asksaveasfilename(parent=self, initialdir=self.config.get_last_path('save'),
+            initialfile=self._output_name('.png'), defaultextension='.png',
+            filetypes=alpha_save_filetypes(has_actual_transparency(image)))
+        if not path:
+            return
+        problem = check_save_format(image, path)
+        if problem:
+            messagebox.showerror('Unsupported Format', problem, parent=self)
+            return
+        try:
+            if self.final_resize_var.get():
+                scale = int(self.resize_multiplier_entry.get())
+                if scale > 1:
+                    from PIL import Image
+                    image = image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST)
+            save_image_atomic(image, path)
+        except Exception as error:
+            self._error(error)
+            return
+        self.config.update_last_path('save', path)
+        self.set_status(f'Saved: {Path(path).name}')
 
     def _apply_to_video_workflow(self):
         self._commit_numbers()
-        if self._video_busy:
+        if self._video_busy or self._image_busy:
             return
         plan = getattr(self, '_snapper_plan', None)
         if not self.video_path or (not self.last_palette and plan is None) or self._preview_dirty:
             self.set_status('Apply Snapper or generate a dithered preview before exporting video', 'warn')
             return
-        self._commit_numbers()
         animated_gif = str(self.video_path).lower().endswith('.gif')
         extension = '.gif' if animated_gif else '.mp4'
         formats = [('GIF animation', '*.gif'), ('MP4 video', '*.mp4')] if animated_gif else [('MP4 video', '*.mp4')]
         path = filedialog.asksaveasfilename(parent=self,
             initialdir=self.config.get_last_path('save'), defaultextension=extension,
-            initialfile=str(Path(self._generate_video_filename()).with_suffix(extension)), filetypes=formats)
+            initialfile=self._output_name(extension, video=True), filetypes=formats)
         if not path:
             return
         self.config.update_last_path('save', path)
@@ -327,7 +357,7 @@ class Operations:
         self._cancel_video.clear()
         self._video_busy = True
         self.cancel_video_button.configure(state='normal')
-        self.apply_video_button.configure(state='disabled')
+        self._refresh_capabilities()
 
         def progress(fraction, message):
             if self._cancel_video.is_set():

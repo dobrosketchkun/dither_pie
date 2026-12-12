@@ -7,7 +7,6 @@ with dithering effects. Uses Rich for beautiful terminal output.
 """
 
 import sys
-import os
 import logging
 import argparse
 import json
@@ -18,8 +17,6 @@ from typing import Optional, List, Tuple, Dict, Any
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn
-from rich.panel import Panel
-from rich import print as rprint
 
 # Local imports
 from dithering_lib import DitherMode, ImageDitherer, ColorReducer, PixelizeMethod, PaletteSource
@@ -33,9 +30,9 @@ from utils import (
     PaletteManager,
     has_actual_transparency,
     check_save_format,
+    save_image_atomic,
     split_alpha,
 )
-from config_manager import ConfigManager
 from PIL import Image
 
 __all__ = [
@@ -56,7 +53,7 @@ __all__ = [
 console = Console()
 
 # Logger instance
-logger = None
+logger = logging.getLogger(__name__)
 
 
 def setup_logging(verbose: bool = False, quiet: bool = False, log_file: Optional[str] = None):
@@ -200,16 +197,10 @@ def setup_palette_from_config(palette_config: Dict[str, Any], source_image: Imag
     source = palette_config["source"]
     num_colors = palette_config["num_colors"]
 
-    # Check if this is a custom/predefined palette (ignore num_colors)
-    is_custom_palette = False
+    if source in (PaletteSource.MEDIAN_CUT.value, PaletteSource.KMEANS.value):
+        source_rgb, source_alpha = split_alpha(source_image)
+        source_mask = None if source_alpha is None else (source_alpha > 0)
 
-    # The palette is built here and handed to ImageDitherer, which then skips
-    # its own generation - so the opaque mask has to be applied at this level
-    # too, or invisible pixels would still shape the palette.
-    source_rgb, source_alpha = split_alpha(source_image)
-    source_mask = None if source_alpha is None else (source_alpha > 0)
-
-    # Built-in palette generation methods (use num_colors from config)
     if source == PaletteSource.MEDIAN_CUT.value:
         logger.info(f"Generating palette: [cyan]{source}[/] ({num_colors} colors)")
         palette = ColorReducer.reduce_colors(source_rgb, num_colors, mask=source_mask)
@@ -233,7 +224,8 @@ def setup_palette_from_config(palette_config: Dict[str, Any], source_image: Imag
         logger.info(f"Extracting palette from: [cyan]{file_path}[/] ({num_colors} colors)")
         # A reference image's invisible pixels should not shape the palette any
         # more than the target image's should.
-        ref_image, ref_alpha = split_alpha(Image.open(file_path))
+        with Image.open(file_path) as reference:
+            ref_image, ref_alpha = split_alpha(reference)
         ref_mask = None if ref_alpha is None else (ref_alpha > 0)
         if ref_mask is not None:
             logger.info("[dim]Reference has transparency - extracting from opaque pixels only[/]")
@@ -241,48 +233,14 @@ def setup_palette_from_config(palette_config: Dict[str, Any], source_image: Imag
             ref_image, num_colors, random_state=42, mask=ref_mask
         )
         
-    elif source.startswith("custom:"):
-        # Load from palette.json (use palette's actual color count)
-        palette_name = source[7:]  # Remove "custom:" prefix
-        palette_mgr = PaletteManager()
-        
-        # Find the palette
-        found = False
-        for palette_data in palette_mgr.palettes:
-            if palette_data['name'] == palette_name:
-                hex_colors = palette_data['colors']
-                palette = [palette_mgr._hex_to_rgb(c) for c in hex_colors]
-                is_custom_palette = True
-                found = True
-                break
-        
-        if not found:
-            raise ConfigValidationError(f"Custom palette not found: {palette_name}")
-        
-        logger.info(f"Loading custom palette: [cyan]{palette_name}[/] ({len(palette)} colors)")
-            
     else:
-        # Try to load as custom palette name directly from palette.json
-        palette_mgr = PaletteManager()
-        found = False
-        for palette_data in palette_mgr.palettes:
-            if palette_data['name'] == source:
-                hex_colors = palette_data['colors']
-                palette = [palette_mgr._hex_to_rgb(c) for c in hex_colors]
-                is_custom_palette = True
-                found = True
-                break
-        
-        if not found:
-            raise ConfigValidationError(f"Unknown palette source: {source}")
-        
-        logger.info(f"Loading custom palette: [cyan]{source}[/] ({len(palette)} colors)")
-    
-    # Use actual palette color count for custom palettes, config num_colors otherwise
-    actual_num_colors = len(palette) if is_custom_palette else num_colors
-    
+        name = source[7:] if source.startswith('custom:') else source
+        palette = PaletteManager().get_palette_colors_rgb(name)
+        if not palette:
+            raise ConfigValidationError(f"Custom palette not found or empty: {name}")
+
     logger.info(f"[green]✓[/] Palette ready with {len(palette)} colors")
-    return palette, actual_num_colors
+    return palette, len(palette)
 
 
 # ==================== Image Processing ====================
@@ -301,13 +259,16 @@ def process_single_image(config: Dict[str, Any]) -> bool:
         input_path = Path(config["input"])
         output_path = Path(config["output"])
         
+        if input_path.resolve() == output_path.resolve():
+            logger.error("Input and output image paths must differ")
+            return False
         logger.info(f"Loading image: [cyan]{input_path.name}[/]")
         
         # Load image. Only images with genuinely non-opaque pixels are kept as
         # RGBA; a fully-opaque RGBA PNG becomes RGB exactly as before.
-        loaded = Image.open(input_path)
-        image_has_alpha = has_actual_transparency(loaded)
-        image = loaded.convert('RGBA') if image_has_alpha else loaded.convert('RGB')
+        with Image.open(input_path) as loaded:
+            image_has_alpha = has_actual_transparency(loaded)
+            image = loaded.convert('RGBA' if image_has_alpha else 'RGB')
         original_size = image.size
         logger.info(f"Image size: [cyan]{original_size[0]}x{original_size[1]}[/]")
         if image_has_alpha:
@@ -402,7 +363,7 @@ def process_single_image(config: Dict[str, Any]) -> bool:
             logger.error(problem)
             return False
         logger.info(f"Saving to: [cyan]{output_path}[/]")
-        processed_image.save(output_path)
+        save_image_atomic(processed_image, output_path)
         
         # Get file size
         file_size = output_path.stat().st_size
@@ -458,27 +419,14 @@ def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[Neur
 
         ditherer = None
         if config['dithering']['enabled']:
-            # Load first frame for palette generation
-            logger.info("Loading first frame for palette generation...")
-            import tempfile
-            import subprocess
-
-            with tempfile.TemporaryDirectory() as tmpdir:
-                frame_path = os.path.join(tmpdir, "frame.png")
-                cmd = [
-                    "ffmpeg", "-i", str(input_path),
-                    "-vframes", "1",
-                    frame_path,
-                    "-y"
-                ]
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-                first_frame = Image.open(frame_path).convert('RGB')
-
+            # GIF decoding must retain alpha. For video, pipe the first frame
+            # directly instead of writing and reopening a temporary PNG.
+            from video_snapper import read_clip_frame
+            first_frame = read_clip_frame(input_path, video_info)
             if snapper_plan is not None:
-                if input_path.suffix.lower() == '.gif':
-                    from video_snapper import read_clip_frame
-                    first_frame = read_clip_frame(input_path, video_info)
                 first_frame = snapper_plan.render(first_frame)
+            elif config['pixelization']['enabled'] and config['pixelization']['method'] == PixelizeMethod.REGULAR.value:
+                first_frame = pixelize_regular(first_frame, config['pixelization']['max_size'])
             # Setup palette (returns palette and actual color count)
             palette, actual_num_colors = setup_palette_from_config(config["palette"], first_frame)
 
@@ -641,6 +589,9 @@ def process_folder(config: Dict[str, Any]) -> bool:
         input_path = Path(config["input"])
         output_path = Path(config["output"])
         
+        if input_path.resolve() == output_path.resolve():
+            logger.error("Input and output directories must differ")
+            return False
         if not input_path.is_dir():
             logger.error(f"Input path is not a directory: {input_path}")
             return False
@@ -880,13 +831,15 @@ def generate_example_config():
         }
     }
     
-    import json
     # Print clean JSON for piping/redirection
     print(json.dumps(example, indent=4))
 
 
 def main():
     """Main CLI entry point."""
+    # Rich help and progress contain Unicode even when redirected on Windows.
+    if not sys.stdout.isatty() and hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     # Parse arguments
     parser = argparse.ArgumentParser(
         description="Dither Pie CLI - Image & Video Dithering Tool",
@@ -905,7 +858,8 @@ def main():
     
     # Handle special commands first (before logging setup)
     if args.help:
-        show_banner()
+        if sys.stdout.isatty():
+            show_banner()
         show_help()
         sys.exit(0)
     
@@ -1039,4 +993,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

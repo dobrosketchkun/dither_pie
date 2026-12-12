@@ -1,4 +1,4 @@
-"""Standalone Pixel Snapper dialog shared by both desktop designs."""
+"""Pixel Snapper controls and preview lifecycle."""
 import tkinter as tk
 import customtkinter as ctk
 
@@ -333,21 +333,3 @@ class SnapperContents:
         if hasattr(self, '_startup_ids'):
             self._startup_ids.clear()
         super().destroy()
-
-
-class PixelSnapperDialog(SnapperContents, ctk.CTkToplevel):
-    def __init__(self, parent, source, config=None, video_path=None):
-        super().__init__(parent)
-        self.title('Pixel Snapper')
-        self.geometry('1100x650')
-        self.minsize(900, 560)
-        self.transient(parent)
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(0, weight=1)
-        self.body = ctk.CTkFrame(self, fg_color='transparent')
-        self.body.grid(row=0, column=0, sticky='nsew', padx=14, pady=14)
-        self.footer = ctk.CTkFrame(self, fg_color='transparent')
-        self.footer.grid(row=1, column=0, sticky='ew', padx=14, pady=(0, 14))
-        self._initialize_snapper(source, config, video_path)
-        self.grab_set()
-

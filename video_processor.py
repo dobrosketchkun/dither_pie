@@ -151,7 +151,7 @@ class VideoProcessor:
                     if neural is None and self.num_workers > 1:
                         pool = resources.enter_context(Pool(
                             processes=self.num_workers, initializer=_init_frame_worker,
-                            initargs=(size, output_size, ditherer, method, max_size, final_resize_multiplier, snapper_plan, input_mode),
+                            initargs=(size, output_size, ditherer, method, max_size, final_resize_multiplier, snapper_plan, input_mode, self.num_workers),
                         ))
                     processed = 1
                     try:
@@ -303,8 +303,11 @@ def _process_frame_image(image, ditherer, method=None, max_size=64, multiplier=N
 _FRAME_SETTINGS = None
 
 
-def _init_frame_worker(size, output_size, ditherer, method, max_size, multiplier, snapper_plan=None, input_mode='RGB'):
+def _init_frame_worker(size, output_size, ditherer, method, max_size, multiplier,
+                       snapper_plan=None, input_mode='RGB', pool_size=1):
     global _FRAME_SETTINGS
+    import dithering_lib
+    dithering_lib._query_thread_limit = max(1, (os.cpu_count() or 1) // pool_size)
     _FRAME_SETTINGS = (size, output_size, ditherer, method, max_size, multiplier, snapper_plan, input_mode)
 
 

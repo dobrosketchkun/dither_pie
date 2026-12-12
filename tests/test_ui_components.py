@@ -1,14 +1,12 @@
 """Exercise GUI helpers without opening windows."""
 
-import json
-from pathlib import Path
-from types import SimpleNamespace
 import unittest
 
 import numpy as np
 from PIL import Image
 
-from gui_components import ZoomableImage, StatusBar, PixelizationEditorCanvas
+from ui.image_view import ZoomableImage
+from ui.pixelization_editor import PixelizationEditorCanvas
 
 
 class GUIHelperTests(unittest.TestCase):
@@ -23,15 +21,6 @@ class GUIHelperTests(unittest.TestCase):
         source = Image.new('RGB', (4, 4), (12, 34, 56))
         result = ZoomableImage._composite_for_display(source)
         np.testing.assert_array_equal(np.array(result), np.array(source))
-
-    def test_spinner_loads_application_resource(self):
-        path = Path(__file__).resolve().parents[1] / 'spinners.json'
-        spinners = json.loads(path.read_text(encoding='utf-8'))
-        name, config = next(iter(spinners.items()))
-        status = SimpleNamespace()
-        StatusBar._load_spinner(status, name)
-        self.assertEqual(status.spinner_frames, config['frames'])
-        self.assertEqual(status.spinner_interval, config['interval'])
 
     def test_editor_history_copies_rows(self):
         pixels = [[(1, 2, 3), None], [None, (4, 5, 6)]]

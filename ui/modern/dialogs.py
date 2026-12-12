@@ -75,7 +75,7 @@ class CommandPalette(Modal):
             ('Neural pixelize', app._on_pixelize_neural), ('Pixelization editor', app._on_pixelization_editor),
             ('Pixel Snapper', app._on_pixel_snapper),
             ('Update preview', app._on_apply_dithering), ('Save image', app.save_image),
-            ('Process video', app._apply_to_video_workflow), ('Fit image', app.fit_to_window),
+            ('Process video', app._apply_to_video_workflow), ('Fit image', app.image_viewer.fit),
             ('Before / after', app.toggle_compare), ('Preferences', app.open_settings)]
         self.entry = make_entry(self, placeholder='Search commands')
         self.entry.pack(fill='x', padx=16, pady=16)

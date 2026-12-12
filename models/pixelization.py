@@ -6,7 +6,7 @@ from PIL import Image
 import numpy as np
 from models.networks import define_G
 import glob
-import os  # Import os module
+import os
 
 
 class Model():
@@ -14,41 +14,37 @@ class Model():
         self.device = torch.device(device)
         self.G_A_net = None
         self.alias_net = None
-        self.ref_t = None
+        self.style_code = None
 
     def load(self):
-        map_location = torch.device('cpu') if self.device == torch.device('cpu') else None
+        def load_network(kind, filename):
+            # Load unwrapped state on the CPU before moving to the requested
+            # device. Training checkpoints may include DataParallel prefixes.
+            net = define_G(3, 3, 64, kind, 'instance', False, 'normal', 0.02)
+            state = torch.load(filename, weights_only=True, map_location='cpu')
+            torch.nn.modules.utils.consume_prefix_in_state_dict_if_present(state, 'module.')
+            net.load_state_dict(state)
+            return net.eval().to(self.device)
 
         with torch.no_grad():
-            self.G_A_net = define_G(3, 3, 64, "c2pGen", "instance", False, "normal", 0.02, [0])
-            self.alias_net = define_G(3, 3, 64, "antialias", "instance", False, "normal", 0.02, [0])
+            self.G_A_net = load_network('c2pGen', '160_net_G_A.pth')
+            self.alias_net = load_network('antialias', 'alias_net.pth')
+            with Image.open('./models/reference.png') as reference:
+                ref = process(greyscale(reference)).to(self.device)
+            # The reference is identical across all frames of every clip.
+            self.style_code = self.G_A_net.PBEnc(ref)
 
-            G_A_state = torch.load("160_net_G_A.pth", weights_only=True, map_location=map_location) # Pass map_location
-            self.G_A_net.load_state_dict(G_A_state)
-
-            alias_state = torch.load("alias_net.pth", weights_only=True, map_location=map_location) # Pass map_location
-            self.alias_net.load_state_dict(alias_state)
-
-            # Load VGG19 and PixelBlockEncoder onto the specified device (CPU or GPU)
-            from models.c2pGen import PixelBlockEncoder
-            vgg19_path = './pixelart_vgg19.pth'
-            state_dict = torch.load(vgg19_path, weights_only=True, map_location=map_location) # Pass map_location
-            if map_location is not None:
-              #Load vgg to CPU directly.
-              self.ref_t = process(greyscale(Image.open("./models/reference.png").convert('L'))).to('cpu')
-
-            else:
-              # Load vgg to GPU
-              self.ref_t = process(greyscale(Image.open("./models/reference.png").convert('L'))).to(self.device)
+    def pixelize_image(self, image):
+        with torch.no_grad():
+            content = self.G_A_net.RGBEnc(process(image.convert('RGB')).to(self.device))
+            result, _ = self.G_A_net.fuse(content, self.style_code)
+            return to_image(self.alias_net(result))
 
     def pixelize(self, in_img, out_img):
-        with torch.no_grad():
-            in_img = Image.open(in_img).convert('RGB')
-            in_t = process(in_img).to(self.device)
-        
-            out_t = self.alias_net(self.G_A_net(in_t, self.ref_t))
+        with Image.open(in_img) as image:
+            result = self.pixelize_image(image)
+        result.save(out_img)
 
-            save(out_t, out_img)
 
 def greyscale(img):
     gray = np.array(img.convert('L'))
@@ -73,32 +69,21 @@ def process(img):
 
     return trans(img)[None, :, :, :]
 
-def save(tensor, file):
-    img = tensor.data[0].cpu().float().numpy()
+def to_image(tensor):
+    img = tensor.detach()[0].cpu().float().numpy()
     img = (np.transpose(img, (1, 2, 0)) + 1) / 2.0 * 255.0
     img = img.astype(np.uint8)
     img = Image.fromarray(img)
     img = img.resize((img.size[0]//4, img.size[1]//4), resample=Image.Resampling.NEAREST)
     img = img.resize((img.size[0]*4, img.size[1]*4), resample=Image.Resampling.NEAREST)
-    img.save(file)
+    return img
 
 
-def resize_image(input_filename, output_filename, target_size):
-    with Image.open(input_filename) as img:
-        width, height = img.size
-        # Calculate the aspect ratio
-        aspect_ratio = width / height
-        
-        # Determine new dimensions based on the target size
-        if width < height:
-            new_width = target_size
-            new_height = int(target_size / aspect_ratio)
-        else:
-            new_height = target_size
-            new_width = int(target_size * aspect_ratio)
-        
-        resized_img = img.resize((new_width, new_height), Image.NEAREST)
-        resized_img.save(output_filename)
+def resized(image, target_size):
+    ratio = image.width / image.height
+    size = ((target_size, int(target_size / ratio)) if image.width < image.height
+            else (int(target_size * ratio), target_size))
+    return image.resize(size, Image.Resampling.NEAREST)
 
 
 def pixelize_cli():
@@ -149,15 +134,13 @@ def pixelize_cli():
     for in_file, out_file in pairs:
         print("PROCESSING", in_file, "TO", out_file)
 
-        # Add resizing logic here
+        with Image.open(in_file) as image:
+            prepared = resized(image, target_size * 4) if target_size > 0 else image
+            result = m.pixelize_image(prepared)
         if target_size > 0:
-            temp_file = "temp_resized.png" # Define temp file name
-            resize_image(in_file, temp_file, target_size * 4) # Resize before pixelization
-            m.pixelize(temp_file, out_file)
-            resize_image(out_file, out_file, target_size) # Resize back after pixelization
-            os.remove(temp_file) # Remove the temporary file
-        else:
-            m.pixelize(in_file, out_file)
+            result = resized(result, target_size)
+        result.save(out_file)
+
 
 if __name__ == "__main__":
     pixelize_cli()

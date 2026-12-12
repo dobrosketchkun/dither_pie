@@ -2,11 +2,10 @@
 
 import tkinter as tk
 import math
-import customtkinter as ctk
 from PIL import Image, ImageTk
 import numpy as np
 
-__all__ = ['ZoomableImage', 'ImageComparisonView']
+__all__ = ['ZoomableImage']
 
 
 def render_visible_region(image, zoom, viewport, offsets):
@@ -174,35 +173,3 @@ class ZoomableImage(tk.Canvas):
             self.fit_to_window()
         else:
             self.update_view()
-
-
-class ImageComparisonView(ctk.CTkFrame):
-    """
-    Side-by-side comparison of two images with synchronized zooming.
-    """
-    def __init__(self, master, **kwargs):
-        super().__init__(master, **kwargs)
-        
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=0)
-        self.grid_rowconfigure(1, weight=1)
-        
-        # Labels
-        self.left_label = ctk.CTkLabel(self, text="Original")
-        self.left_label.grid(row=0, column=0, pady=5)
-        
-        self.right_label = ctk.CTkLabel(self, text="Processed")
-        self.right_label.grid(row=0, column=1, pady=5)
-        
-        # Image viewers
-        self.left_viewer = ZoomableImage(self, bg="gray20", highlightthickness=0)
-        self.left_viewer.grid(row=1, column=0, sticky="nsew", padx=(0, 5))
-        
-        self.right_viewer = ZoomableImage(self, bg="gray20", highlightthickness=0)
-        self.right_viewer.grid(row=1, column=1, sticky="nsew", padx=(5, 0))
-    
-    def set_images(self, left_image: Image.Image, right_image: Image.Image):
-        """Set the images to display."""
-        self.left_viewer.set_image(left_image)
-        self.right_viewer.set_image(right_image)

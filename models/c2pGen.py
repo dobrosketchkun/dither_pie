@@ -1,5 +1,5 @@
 from .basic_layer import *
-import torchvision.models as models
+from torchvision.models.vgg import cfgs, make_layers
 import torch
 
 
@@ -120,25 +120,10 @@ class PixelBlockEncoder(nn.Module):
     def __init__(self, input_dim, dim, style_dim, norm, activ, pad_type):
         super(PixelBlockEncoder, self).__init__()
 
-        # Load the *entire* VGG19 model
-        self.vgg = models.vgg19(pretrained=False)
-
-        # *Modify the classifier BEFORE loading the state_dict*
-        self.vgg.classifier[6] = nn.Linear(4096, 7, bias=True)  # Replace last layer
-
-        # Check for CUDA availability
-        if torch.cuda.is_available():
-            map_location = None  # Let PyTorch load to GPU if available
-        else:
-            map_location = torch.device('cpu')  # Force load to CPU
-
-        # Load the state dict, using the appropriate map_location
-        state_dict = torch.load('./pixelart_vgg19.pth', weights_only=True, map_location=map_location)
-        self.vgg.load_state_dict(state_dict)
-
-
-        self.vgg = self.vgg.features  # Now *use* only the features part
-        #Freeze VGG weights
+        # The generator checkpoint already contains PBEnc.vgg.*. Build just
+        # the VGG19 feature stack, without allocating a classifier or loading
+        # a separate checkpoint whose parameters would be overwritten.
+        self.vgg = make_layers(cfgs['E'])
         for p in self.vgg.parameters():
             p.requires_grad = False
 

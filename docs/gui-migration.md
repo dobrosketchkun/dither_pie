@@ -1,7 +1,6 @@
 # Production GUI migration
 
-The new default uses the prototype's presentation, not its simulated actions.
-The original GUI remains available through `--old-design` / `--old_design`.
+The five-panel interface is the only desktop implementation. Older launch flags open that same window.
 Production must never import `_gui_preview`.
 
 ## Behavior inventory
@@ -20,7 +19,7 @@ Production must never import `_gui_preview`.
 | Viewer | Original/pixelized/dithered, zoom, pan, fit | Prototype canvas presentation with explicit state selection and comparison |
 | Image export | Best processed result, integer nearest-neighbor upscale, filenames, remembered directory, alpha-safe formats | Real save workflow, no fake clipboard/export success |
 | Video export | Selected palette/gamma/parameters, optional pixelization/upscale, bounded streaming, progress, original audio/subtitles | Real `VideoProcessor`; capture all Tk settings before worker execution |
-| Preferences | Existing settings survive; new installations start light | Persist appearance and design system; retain old GUI configuration |
+| Preferences | Existing settings survive; new installations start light | Persist appearance and design system; retain compatible saved settings |
 | Window controls | Custom/native caption option, DPI-safe bounds, modal-safe theme changes, orderly shutdown | Promote tested chrome helpers; validate real Windows widgets |
 
 ## Prototype controls that must not ship as fake features
@@ -38,16 +37,15 @@ from the library, not `demo.MODE_PARAMS`.
 3. Full production editor apply/cancel/history behavior; no mock editor imports.
 4. Real video processing settings and progress; no worker-thread Tk access.
 5. Light first-run theme, persisted preferences, modal theme/reopen/close checks.
-6. Existing regression suite plus new GUI integration checks; switch default only
-   once these pass. Keep the legacy launch path as a supported fallback.
+6. Verify the CLI and all desktop launch aliases.
 
 ## Implementation
 
-`ui/modern` owns the promoted theme, widgets, viewport and window chrome. Its
-shell reuses the legacy controller's image save, palette-management and editor
-contracts, while `operations.py` handles snapshot-based background jobs and
-`processing.py` contains operations that have no Tk dependency. It does not
-import prototype files or mode definitions.
+`ui/modern` owns the desktop theme, widgets, window chrome, controller and
+viewport. The window derives directly from CustomTkinter. The pixel editor
+and Snapper keep their shared canvas and processing helpers in `ui/`.
+`operations.py` handles background jobs and `processing.py` contains operations
+that have no Tk dependency.
 
 The palette library is searchable, parameters come from `ImageDitherer`, and
 gallery examples are generated offline by `tools/generate_gallery.py` using the

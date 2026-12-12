@@ -32,11 +32,10 @@ class LaunchTests(unittest.TestCase):
         launch.assert_called_once_with()
 
     def test_explicit_design_routes(self):
-        for flag, module in [('--old-design', 'dither_pie_gui'), ('--old_design', 'dither_pie_gui'),
-                             ('--new-design', 'ui.modern.app'), ('--new_design', 'ui.modern.app')]:
+        for flag in ('--old-design', '--old_design', '--new-design', '--new_design'):
             launch = Mock()
             with self.subTest(flag=flag), patch.object(sys, 'argv', ['dither_pie.py', flag]), \
-                 patch.dict(sys.modules, {module: types.SimpleNamespace(launch_gui=launch)}):
+                 patch.dict(sys.modules, {'ui.modern.app': types.SimpleNamespace(launch_gui=launch)}):
                 dither_pie.main()
                 launch.assert_called_once_with()
 

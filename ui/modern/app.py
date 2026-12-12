@@ -4,56 +4,40 @@ from queue import SimpleQueue
 import signal
 import threading
 import tkinter as tk
-from tkinter import messagebox
 
 import customtkinter as ctk
 
-from dither_pie_gui import DitheringApp
+from config_manager import ConfigManager
+from utils import PaletteManager
+from ui.app_icon import set_app_identity, set_app_icon
+from ui.windows_dpi import configure_dpi_lookup
 from dithering_lib import DitherMode, ImageDitherer
 from ui.preview_jobs import LatestPreviewJob
-from ui.palettes import CustomPaletteCreator
 from . import theme as T, winchrome
 from .chrome import WindowChrome, RailButton, Logo
 from .operations import Operations
 from .palette_panel import PalettePanel
 from .preferences import Preferences
 from .dialogs import ModeGallery, CommandPalette
-from .processing import GENERATED
 from .viewer import ImageCanvas
 from .widgets import (Btn, Card, IconBtn, Label, RecentFileButton, Segmented, SliderField,
-                      StatusBar, Toggle, make_entry, make_menu)
+                      StatusBar, Toggle, make_menu)
 
 
-class ApplicationStatus(StatusBar):
-    def set_status(self, text, spinning=False):
-        self.set(text, 'busy' if spinning else 'idle', busy=spinning)
-
-
-class Viewer(ImageCanvas):
-    """Small compatibility surface for the retained production editor workflow."""
-    def set_image(self, image, update=True, fit=None):
-        super().set_image(image, fit=update if fit is None else fit)
-
-    def fit_to_window(self):
-        self.fit()
-
-
-
-
-class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar, DitheringApp):
+class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar, ctk.CTk):
     def __init__(self):
         self._closing = False
         self._shutdown_requested = False
         self._image_jobs = LatestPreviewJob()
         self._preview_jobs = LatestPreviewJob()
         self._palette_jobs = LatestPreviewJob()
+        self._import_jobs = LatestPreviewJob()
         self._video_jobs = LatestPreviewJob()
         self._progress = SimpleQueue()
         self._cancel_video = threading.Event()
         self._image_busy = self._video_busy = False
         self._image_status_after = None
         self._preview_dirty = False
-        self._preview_enabled_for_source = False
         self._preview_after = None
         self._palette_search_after = None
         self._palette_open_after = None
@@ -69,7 +53,27 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._drag_from = self._manual_drag = None
         # CTk controls flush idle events while being constructed. Keep the
         # root withdrawn until the viewer and all five panels are ready.
-        super().__init__(start_hidden=True)
+        set_app_identity()
+        configure_dpi_lookup()
+        super().__init__()
+        self.withdraw()
+        set_app_icon(self)
+        self.config = ConfigManager()
+        ctk.set_appearance_mode(self.config.get('theme', 'appearance_mode'))
+        ctk.set_default_color_theme(self.config.get('theme', 'color_theme'))
+        self.geometry(self.config.get_window_geometry())
+        self.palette_mgr = PaletteManager()
+        self.current_image = self.pixelized_image = self.dithered_image = None
+        self._pixelization_method = self._snapper_plan = None
+        self.last_palette = self._last_loaded_file = None
+        self.video_path = self._video_info = None
+        self.is_video = self.source_has_alpha = False
+        self.display_state = 'current'
+        self._create_sidebar()
+        self._create_main_area()
+        self._create_status_bar()
+        self.protocol('WM_DELETE_WINDOW', self._on_closing)
+        self._update_dither_settings_button_state()
         self.title('Dither Pie')
         self.minsize(1080, 700)
         self.configure(fg_color=T.c('bg'))
@@ -229,12 +233,6 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         Label(body, 'Align the source to the grid, convert, then edit with brush, wand, picker and undo/redo.',
               'small', wraplength=245, justify='left').grid(row=4, column=0, pady=8)
 
-
-
-
-
-
-
     def _build_dither(self):
         body = self._card(3, 'Algorithm', 'sliders')
         modes = [mode.value for mode in DitherMode]
@@ -290,6 +288,10 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self._update_dither_settings_button_state()
         self._request_preview(activate=True)
 
+    def _update_dither_settings_button_state(self):
+        enabled = ImageDitherer.mode_has_parameters(DitherMode(self.dither_mode.get()))
+        self.dither_settings_button.configure(state='normal' if enabled else 'disabled')
+
     def _reset_parameters(self):
         self.dither_parameters.pop(self.dither_mode.get(), None)
         self._build_parameters()
@@ -320,7 +322,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self.main_frame.grid(row=1, column=2, sticky='nsew', padx=(6, 14), pady=14)
         self.main_frame.grid_rowconfigure(0, weight=1)
         self.main_frame.grid_columnconfigure(0, weight=1)
-        self.image_viewer = Viewer(self.main_frame, on_zoom_change=self._zoom_changed)
+        self.image_viewer = ImageCanvas(self.main_frame, on_zoom_change=self._zoom_changed)
         self.image_viewer.grid(row=0, column=0, sticky='nsew', padx=1, pady=1)
         self.view_seg = Segmented(self.main_frame, ['Original', 'Pixelized', 'Dithered'],
                                   command=self.show_view, seg_width=95)
@@ -334,7 +336,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
             mode='indeterminate', progress_color=T.accent(), fg_color=T.c('border'))
         controls = ctk.CTkFrame(self.main_frame, fg_color=T.c('surface'))
         controls.place(relx=.5, rely=1, y=-16, anchor='s')
-        self.btn_fit = IconBtn(controls, 'fit', self.fit_to_window, tooltip='Fit (F)')
+        self.btn_fit = IconBtn(controls, 'fit', self.image_viewer.fit, tooltip='Fit (F)')
         self.btn_fit.pack(side='left')
         IconBtn(controls, 'zoom_out', lambda: self.image_viewer.zoom_by(1 / 1.25)).pack(side='left')
         self.zoom_label = Label(controls, '100%', 'mono')
@@ -349,7 +351,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         IconBtn(controls, 'grid_fine', self.toggle_grid, tooltip='Pixel grid').pack(side='left')
 
     def _create_status_bar(self):
-        self.status_bar = ApplicationStatus(self)
+        self.status_bar = StatusBar(self)
         self.status_bar.grid(row=2, column=0, columnspan=3, sticky='ew')
 
     def set_status(self, text, tone='idle'):
@@ -437,7 +439,7 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
         self.bind('<Control-Tab>', self._next_panel)
         self.bind('<Tab>', self._tab_focus)
         self.bind('<Shift-Tab>', self._tab_focus)
-        for key, callback in [('f', self.fit_to_window), ('1', self.image_viewer.actual_size), ('c', self.toggle_compare)]:
+        for key, callback in [('f', self.image_viewer.fit), ('1', self.image_viewer.actual_size), ('c', self.toggle_compare)]:
             self.bind(f'<Key-{key}>', lambda event, action=callback:
                       None if isinstance(event.widget, (tk.Entry, tk.Text, tk.Spinbox)) else action())
 
@@ -536,14 +538,23 @@ class ModernApp(PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar
                            ('dither_parameters', self.dither_parameters)]:
             self.config.set('modern_gui', key, value=value)
         self.config.set('defaults', 'use_gamma', value=self.gamma_var.get())
-        super()._on_closing()
+        geometry = self._normal_geometry if self._maximized or self._snapped else None
+        self.config.save_window_geometry(geometry or self.geometry(), self._maximized)
+        for key, entry in [('max_size', self.max_size_entry), ('num_colors', self.colors_entry),
+                           ('resize_multiplier', self.resize_multiplier_entry),
+                           ('alpha_cutoff', self.alpha_cutoff_entry)]:
+            self.config.set('defaults', key, value=int(entry.get()))
+        self.config.set('defaults', 'dither_mode', value=self.dither_mode.get())
+        self.config.set('defaults', 'final_resize_enabled', value=self.final_resize_var.get())
+        self.config.save()
+        self.destroy()
 
     def destroy(self):
         if self._closing:
             return
         self._closing = True
         self._cancel_video.set()
-        for jobs in (self._image_jobs, self._preview_jobs, self._video_jobs, self._palette_jobs):
+        for jobs in (self._image_jobs, self._preview_jobs, self._video_jobs, self._palette_jobs, self._import_jobs):
             jobs.close()
         for token in self.tk.call('after', 'info'):
             self.tk.call('after', 'cancel', token)

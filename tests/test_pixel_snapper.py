@@ -20,6 +20,16 @@ def enlarged_sprite(widths=(4,) * 7, heights=(4,) * 5):
 
 
 class SnapperTests(unittest.TestCase):
+    def test_packed_colors_match_rgb_order_and_counts(self):
+        from pixel_snapper import _unique_rgb
+        rgb = np.array([[255, 0, 0], [0, 0, 1], [0, 2, 0], [255, 0, 0]], dtype=np.uint8)
+        for data in (rgb, rgb[:0], rgb[::-1]):
+            expected, counts = np.unique(data, axis=0, return_counts=True)
+            actual, frequencies = _unique_rgb(data, return_counts=True)
+            np.testing.assert_array_equal(actual, expected)
+            np.testing.assert_array_equal(frequencies, counts)
+            np.testing.assert_array_equal(_unique_rgb(data), expected)
+
     def test_compressed_upscaled_art_recovers_rare_block_colors(self):
         # A tiny face/eye accent occupies very little area compared with the
         # background. A global average-error palette can erase it cheaply.

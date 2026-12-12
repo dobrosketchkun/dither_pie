@@ -13,11 +13,11 @@ GENERATED = ('Median Cut', 'K-means', 'Uniform')
 
 
 def generate_palette(source, name, count):
+    if name == 'Uniform':
+        return ColorReducer.generate_uniform_palette(count)
     rgb, alpha = split_alpha(source)
     mask = None if alpha is None else alpha > 0
-    if name == 'Uniform':
-        colors = ColorReducer.generate_uniform_palette(count)
-    elif name == 'K-means':
+    if name == 'K-means':
         colors = ColorReducer.generate_kmeans_palette(rgb, count, random_state=42, mask=mask)
     else:
         colors = ColorReducer.reduce_colors(rgb, count, mask=mask)

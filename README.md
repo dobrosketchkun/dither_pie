@@ -39,8 +39,8 @@ A Python application for dithering and pixelizing images and videos, with a desk
 - 🚀 **Smart Caching**: Re-dither without re-pixelizing, blue noise matrices cached in memory
 - 👁️ **Live Palette Preview**: See results in main window before applying (GUI)
 - 🔄 **Toggle View During Preview**: Compare original with preview while selecting palette (GUI)
-- ⚙️ **Configurable Algorithms**: Fine-tune parameters for 10+ dithering modes via settings dialog
-- 🌀 **Animated Status Bar**: Visual feedback with customizable spinner animations
+- ⚙️ **Configurable Algorithms**: Fine-tune parameters for 10+ dithering modes in the Dither panel
+- 🌀 **Animated Status Bar**: Progress and processing feedback
 - 💾 **Persistent Settings**: Window position, defaults, and paths remembered
 - 🎨 **Custom Palettes**: Create, import from lospec.com, or extract from images
 
@@ -48,19 +48,9 @@ A Python application for dithering and pixelizing images and videos, with a desk
 
 ## 📸 Screenshots
 
-### New design
+### Main interface
 
-![New design](misc/new_GUI.png)
-
-### Main Interface
-
-[<img src="misc/main_window.png" alt="Main Window Screenshot" />](## "Screenshot of the main window")  
-
-
-### Live Palette Preview
-
-<video src="https://github.com/user-attachments/assets/9e1bd1a9-f81e-43a7-9194-3f3f029deb61"></video>  
-
+![Dither Pie desktop window](misc/new_GUI.png)
 
 ### Before/After Comparison Grid
 
@@ -104,7 +94,8 @@ Download model files for neural pixelization from:
 Place in project root:
 - `160_net_G_A.pth`
 - `alias_net.pth`
-- `pixelart_vgg19.pth`
+
+The generator checkpoint contains the VGG feature weights. The reference image ships with Dither Pie.
 
 ---
 
@@ -114,9 +105,11 @@ Place in project root:
 
 **GUI Mode:**
 ```bash
-python dither_pie.py               # New design (default)
-python dither_pie.py --old-design  # Original design
+python dither_pie.py
 ```
+
+Older desktop shortcuts using `--old-design`, `--new-design`, their underscore
+variants, or `dither_pie_gui.py` open the same five-panel interface.
 
 **CLI Mode (with config file):**
 ```bash
@@ -129,14 +122,15 @@ python dither_pie.py config.json input_image.png
 ```
 
 ### GUI Basic Workflow
-1. **Load Image/Video** → Click "Load Image" or "Load Video"
-2. **Pixelize** (optional) → Choose Regular or Neural, set max size
-3. **Apply Dithering** → Select palette and see live preview
-4. **Save Result** → Export as PNG or process full video
+1. In **Source**, open an image, video or animated GIF.
+2. Optionally use **Pixelize** to set the shorter edge, recover a pixel grid or edit a still image.
+3. Open **Palette** to generate swatches or pick saved colors.
+4. Pick an algorithm in **Dither** and check the preview.
+5. In **Export**, save the image or process the video.
 
 ### Pixel Snapper (GUI)
 
-Open **Pixel Snapper…** from the modern **Pixelize** tab or the legacy sidebar.
+Open **Pixel Snapper…** from the **Pixelize** panel.
 It opens its own settings and comparison dialog.
 
 1. Use automatic grid detection, or enter a source cell size in pixels (fractional sizes are supported).
@@ -176,7 +170,7 @@ alpha-cutoff and manual-conversion behavior.
 
 For videos and animated GIFs, the same dialog analyzes representative frames
 and locks one fractional grid and color strategy for the entire clip. Preview
-and export use that same plan, including any edited colors. **Apply to Video**
+and export use that same plan, including any edited colors. **Process and save video**
 works directly after applying Snapper; an additional dithering pass is optional.
 Auto preserves small source palettes and retains full sampled RGB colors for
 videos with more shades, avoiding forced palette banding. The suggested palette
@@ -198,7 +192,7 @@ The approach is inspired by [Sprite Fusion Pixel Snapper](https://github.com/Hug
 by Hugo Duprez. See [third-party notices](docs/pixel-snapper-notice.txt).
 
 ### Pixelization Editor (GUI)
-Open **Pixelization Editor** from the sidebar (images only). This dialog lets you position the source image over a square grid, pixelize with the fixed Neighbor method, and edit the result directly.
+Choose **Open editor** in **Pixelize** (images only). This dialog lets you position the source image over a square grid, pixelize with the fixed Neighbor method, and edit the result directly.
 
 <video src="https://github.com/user-attachments/assets/7a26f44f-6032-4eb3-b00c-0ed4de707431"></video>  
 
@@ -224,35 +218,22 @@ Open **Pixelization Editor** from the sidebar (images only). This dialog lets yo
 
 ### Example Workflows
 
-#### Classic Pixel Art Effect (GUI)
-```
-1. Load Image
-2. Pixelize (Regular) - Max Size: 64
-3. Apply Dithering - Select Bayer mode, 16 colors
-4. Choose palette in dialog (live preview in main window)
-5. Enable "Upscale by integer multiple" (2x-4x)
-6. Apply Selected → Save Result
-```
+#### Classic pixel art
 
-#### High-Quality Retro Effect (GUI)
-```
-1. Load Image
-2. Pixelize (Neural) - Max Size: 128
-3. Apply Dithering - Select Blue Noise mode, 32 colors
-4. In palette dialog: Enable Gamma Correction
-5. Try different palettes (preview updates instantly)
-6. Compare with Toggle View button
-7. Apply Selected → Save
-```
+Open the image in **Source**, set the shorter edge to 64 in **Pixelize** and click
+**Pixelize**. Choose 16 colors in **Palette** and select Bayer in **Dither**.
+Use **Integer upscale** in **Export** to enlarge the result by 2× or 4×.
 
-#### Dithering Only (No Pixelization) (GUI)
-```
-1. Load Image
-2. Skip pixelization step
-3. Apply Dithering - Select Hybrid mode
-4. Choose "From Image" to extract palette from reference
-5. Save Result (preserves full resolution)
-```
+#### Neural pixelization
+
+For an opaque image, try **Neural pixelize** at 128 pixels. Select 32 colors
+and **Gamma correction** in **Palette**, then choose Blue Noise in **Dither**.
+Press **C** to compare the output with the original or pixelized image.
+
+#### Dithering at full resolution
+
+Skip pixelization, choose a reference image with the dropper in **Palette**,
+then select Hybrid in **Dither**. Leave integer upscaling off when saving.
 
 #### Batch Processing (CLI)
 ```bash
@@ -282,28 +263,23 @@ python dither_pie.py my_settings.json my_photos/
 3. **Extract from Image**: K-means clustering on reference image
 
 ### Palette File
-Palettes stored in `palette.json`:
+The `palette.json` file contains an array of palettes.
+
 ```json
-{
-  "name": "gameboy_dmg",
-  "colors": ["#0f381f", "#304e2a", "#8bac0f", "#9bce0f"]
-}
+[
+  {
+    "name": "gameboy_dmg",
+    "colors": ["#0f381f", "#306230", "#8bac0f", "#9bbc0f"]
+  }
+]
 ```
 
-### Live Preview Workflow
-During palette selection, you can:
-- **View Live Previews**: Each palette generates a preview shown in the main window
-- **Toggle View**: Click "Toggle View" button to compare original image with current preview
-- **Adjust Settings**: Change dither mode or parameters (⚙️) while previewing
-- **Zoom & Pan**: Examine details - zoom/pan state preserved between palette switches
-- **Toggle Gamma**: See instant difference with/without gamma correction
+### Live preview
 
-This allows you to:
-1. Select a palette → Preview appears
-2. Toggle to original → Compare side-by-side mentally
-3. Try another palette → Toggle back to see new preview
-4. Adjust parameters → Preview updates automatically
-5. Apply when satisfied
+Selecting a palette or algorithm starts a preview. Switch between Original,
+Pixelized and Dithered to compare results at the same zoom and pan. Press **C**
+for a split view. With live preview disabled, use **Update preview** after
+changing the parameters.
 
 ---
 
@@ -441,14 +417,15 @@ User preferences automatically saved to `config.json` when using GUI mode:
     "dither_mode": "bayer",
     "use_gamma": false
   },
-  "ui": {
-    "spinner_name": "dots"
+  "modern_gui": {
+    "live_preview": true,
+    "video_workers": 4
   },
   "paths": {
     "last_image_dir": "C:/Users/...",
     "last_video_dir": "C:/Videos/..."
   },
-  "recent_files": [...]
+  "recent_files": []
 }
 ```
 
@@ -499,14 +476,11 @@ Many dithering modes include adjustable parameters accessible via the **⚙️ s
 | **Adaptive Variance** | Variance Threshold, Window Radius | Context-awareness sensitivity and local analysis window |
 | **Hybrid** | Luminance Factor, Color Factor | Balance between luminance and color channel processing |
 
-### How to Use Settings
-1. Select a dithering mode from dropdown
-2. Click **⚙️** button (enabled for modes with parameters)
-3. Adjust parameters in dialog
-4. Click **Apply** to update preview instantly
-5. Changes are cached with each palette for easy comparison
+### How to use settings
 
-**Note:** Settings button is disabled for modes without configurable parameters (None, Riemersma, Perceptual).
+Choose an algorithm in **Dither**. The Parameters card shows its controls.
+Use **Reset mode parameters** to restore the current mode’s defaults.
+Dither Pie remembers the settings for each mode when you close the window.
 
 ---
 
@@ -519,13 +493,13 @@ Many dithering modes include adjustable parameters accessible via the **⚙️ s
 - ✅ Try **Blue Noise**, **Error Diffusion (Atkinson)**, or **Hybrid** for smooth gradients
 - ✅ Use **Halftone** for authentic newspaper/magazine printing effects
 - ✅ Use **Riemersma** or **Error Diffusion (Floyd-Steinberg)** for detailed line art
-- ✅ Adjust algorithm parameters via ⚙️ settings button for fine control (GUI) or JSON config (CLI)
+- ✅ Adjust algorithm parameters in the Dither panel for fine control (GUI) or JSON config (CLI)
 
 ### Performance Tips
 - ✅ Test on random frames before processing full video (GUI)
 - ✅ Test on single file before batch processing (CLI)
 - ✅ Use lower max_size for faster neural processing
-- ✅ Regular pixelization is 50-100x faster than neural
+- ✅ Choose regular pixelization for the quickest resize
 - ✅ Preview different palettes without re-pixelizing (uses cache in GUI)
 - ✅ Use CLI batch mode for processing large folders (pre-loads neural models once)
 
@@ -551,18 +525,17 @@ Many dithering modes include adjustable parameters accessible via the **⚙️ s
 ### Architecture
 ```
 dither_pie.py          → Entry point (routes to GUI or CLI based on arguments)
-dither_pie_gui.py      → Main GUI (customtkinter) with live preview system
+ui/modern/app.py       → Main window, controls and preferences
+ui/modern/operations.py → Image, preview and video jobs
 dither_cli.py          → CLI interface with Rich terminal output
 dithering_lib.py       → 12 dithering algorithms with configurable parameters
 video_processor.py     → Multi-core video processing with FFmpeg
 config_manager.py      → Persistent configuration with JSON storage
-gui_components.py      → Compatibility exports for UI classes
 ui/                    → Image views, palette dialogs, pixel editor, settings, and status widgets
 processing_config.py   -> Processing job validation and mode detection
 pixelization.py        → Shared regular and neural pixelization
 utils.py               → Palette management (generation, import, extraction)
 models/                → Neural pixelization models (PyTorch)
-spinners.json          → Animated spinner definitions for status bar
 examples/              → Example configuration files for CLI
 ```
 
@@ -577,20 +550,20 @@ examples/              → Example configuration files for CLI
 ### Technical Highlights
 - **Dual Interface Architecture**: Single entry point routes to GUI or CLI based on arguments
 - **Strategy Pattern**: Each dithering algorithm is a separate strategy class
-- **Metadata-Driven UI**: Parameter dialogs generated from algorithm metadata (`get_parameter_info()`)
+- **Metadata-Driven UI**: Parameter controls generated from algorithm metadata (`get_parameter_info()`)
 - **Separation of Concerns**: GUI, CLI, and core algorithms are fully decoupled
-- **Smart Caching**: Multi-level caching (pixelization, preview, blue noise matrices)
+- **Smart Caching**: Reuse the pixelized image and generated swatches
 - **Live Preview System**: Non-blocking preview generation with threading (GUI)
 - **Rich Terminal Output**: Beautiful CLI with progress bars, spinners, and colored logging
 - **Config Validation**: Comprehensive JSON schema validation with helpful error messages
-- **Animated Feedback**: Status bar with configurable spinner animations from `spinners.json`
-- **State Management**: Palette dialog state tracking for toggle view functionality
+- **Animated Feedback**: Status bar and progress indicator for long jobs
+- **State Management**: Stale preview results are discarded after a new source loads
 
 ### Key Design Decisions
 - **Single Entry Point**: `dither_pie.py` routes to GUI (no args) or CLI (with args)
 - **Shared Core Library**: Both GUI and CLI use identical dithering algorithms
-- **No Parameter Persistence Across Modes**: Each algorithm starts with defaults when selected
-- **Preview Cache by Settings**: Cache key includes palette, gamma, dither mode, and all parameters
+- **Per-mode settings** persist in GUI preferences.
+- **Shared palettes** keep generated swatches and rendered previews in sync.
 - **In-Memory Blue Noise**: Generated matrices cached during session, not persisted
 - **Serpentine Off by Default**: Cleaner look for most use cases, easily toggled in settings
 - **Path Resolution**: CLI config paths resolved relative to config file location

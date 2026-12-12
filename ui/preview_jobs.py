@@ -16,6 +16,10 @@ class LatestPreviewJob:
         self._pending = None
         self._closed = False
 
+    @property
+    def busy(self):
+        return self._running or self._pending is not None
+
     def submit(self, compute, on_result, on_error):
         if self._closed:
             return

@@ -2,13 +2,14 @@
 
 import json
 import logging
+import os
 from multiprocessing import get_context
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from PIL import Image
@@ -47,6 +48,23 @@ class ImageProcessingTests(unittest.TestCase):
         palette = ColorReducer.reduce_colors(source, 2, mask=np.array([[True, False]]))
         self.assertIn((255, 0, 0), palette)
         self.assertNotIn((0, 255, 0), palette)
+
+    def test_tiny_palette_does_not_invent_black_or_exceed_visible_pixels(self):
+        source = Image.new('RGB', (2, 1), 'red')
+        source.putpixel((1, 0), (0, 255, 0))
+        for reducer in (ColorReducer.reduce_colors, ColorReducer.generate_kmeans_palette):
+            with self.subTest(reducer=reducer.__name__):
+                self.assertEqual(reducer(source, 16, mask=np.array([[True, False]])), [(255, 0, 0)])
+
+    def test_median_cut_honors_non_power_of_two_counts(self):
+        source = Image.fromarray(self.pixels[:, :, :3])
+        for count in (1, 3, 5, 15, 32):
+            self.assertEqual(len(ColorReducer.reduce_colors(source, count)), count)
+
+    def test_kmeans_sampling_is_repeatable(self):
+        source = Image.fromarray(np.random.default_rng(1).integers(0, 256, (110, 110, 3), dtype=np.uint8))
+        self.assertEqual(ColorReducer.generate_kmeans_palette(source, 4),
+                         ColorReducer.generate_kmeans_palette(source, 4))
 
     def test_regular_pixelization_preserves_sampled_alpha(self):
         source = Image.fromarray(self.pixels)
@@ -139,12 +157,33 @@ class ConfigurationAndCLITests(unittest.TestCase):
         self.assertFalse(Path(config['output']).exists())
 
 
+class NeuralCacheTests(unittest.TestCase):
+    def test_failed_model_load_can_retry_and_success_is_reused(self):
+        from pixelization import NeuralPixelizer
+        model = Mock()
+        model.return_value.load.side_effect = [RuntimeError('missing weights'), None]
+        with patch.dict(sys.modules, {'torch': Mock(), 'models.pixelization': Mock(Model=model)}), \
+             patch.object(NeuralPixelizer, '_instances', {}):
+            with self.assertRaisesRegex(RuntimeError, 'missing weights'):
+                NeuralPixelizer('cpu')
+            first = NeuralPixelizer('cpu')
+            self.assertIs(first, NeuralPixelizer('cpu'))
+            self.assertEqual(model.call_count, 2)
+
+
 class EntryPointTests(unittest.TestCase):
     def run_cli(self, option):
         root = Path(__file__).resolve().parents[1]
         return subprocess.run([sys.executable, '-X', 'utf8', 'dither_pie.py', option], cwd=root,
                               capture_output=True, text=True, encoding='utf-8',
                               errors='replace', timeout=60, check=True)
+
+    def test_redirected_help_with_legacy_windows_encoding(self):
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run([sys.executable, 'dither_pie.py', '--help'], cwd=root,
+                                env=dict(os.environ, PYTHONIOENCODING='cp1252'),
+                                capture_output=True, timeout=60, check=True)
+        self.assertIn('--example-config', result.stdout.decode('utf-8'))
 
     def test_example_config_is_clean_json(self):
         config = json.loads(self.run_cli('--example-config').stdout)

@@ -4,6 +4,7 @@ Utility functions for the dithering application.
 
 import json
 import os
+import tempfile
 from pathlib import Path
 from typing import List, Tuple, Dict, Optional
 from PIL import Image
@@ -41,6 +42,15 @@ __all__ = [
     # Classes
     'PaletteManager',
 ]
+
+
+def save_image_atomic(image: Image.Image, destination):
+    """Encode alongside the target so failed saves leave existing files intact."""
+    destination = Path(destination)
+    with tempfile.TemporaryDirectory(dir=destination.parent, prefix='dither_') as folder:
+        staged = Path(folder) / destination.name
+        image.save(staged)
+        os.replace(staged, destination)
 
 
 def load_palettes_from_file(filepath: str = "palette.json") -> List[Dict]:
@@ -382,4 +392,3 @@ class PaletteManager:
     def list_palette_names(self) -> List[str]:
         """Get list of all palette names."""
         return [p['name'] for p in self.palettes]
-

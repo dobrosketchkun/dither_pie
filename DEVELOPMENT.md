@@ -44,20 +44,21 @@ it does not validate model weights or GPU behavior.
 | `dithering_lib.py` | Dithering strategies, palette reduction, gamma, and alpha handling |
 | `pixelization.py` | Shared regular/neural pixelization used by images and video |
 | `pixel_snapper.py` | Still-image grid recovery, color reduction, and dominant-cell sampling |
-| `ui/pixel_snapper.py` | Standalone preview/apply/cancel workflow shared by both GUI designs |
+| `ui/pixel_snapper.py` | Snapper settings and preview lifecycle |
 | `video_processor.py` | Frame processing, multiprocessing, and FFmpeg orchestration |
 | `video_snapper.py` | Clip-wide fractional grid/palette analysis and reusable frame plans |
 | `gif_processor.py` | Bounded GIF export with shared palettes, timing, looping, and transparency |
-| `dither_pie_gui.py` | Main window, application state, and workflow coordination |
-| `ui/image_view.py` | Image display, zoom, pan, and comparison |
+| `ui/modern/app.py` | Main window, application state and preferences |
+| `ui/modern/operations.py` | Background jobs and image/video export |
+| `ui/modern/palette_panel.py` | Palette browsing, import and swatch generation |
+| `ui/image_view.py` | Editor and Snapper image display helpers |
 | `ui/pixelization_editor.py` | Pixel editor canvas and dialog |
 | `ui/palettes.py` | Palette widgets and palette creation dialogs |
-| `ui/dither_settings.py` | Algorithm parameter dialog |
-| `ui/status.py` | Status bar and progress dialog |
+| `ui/modern/viewer.py` | Main canvas, zoom, pan and before/after comparison |
 | `ui/preview_jobs.py` | Latest-request preview scheduling, independent of Tk |
 | `utils.py` | Palette storage/import and file-format helpers |
 
-`gui_components.py` re-exports the original public GUI classes. Configuration
+The desktop has one implementation. `dither_pie_gui.py` is a launcher for existing shortcuts. Configuration
 functions remain importable from `dither_cli`, and pixelization helpers remain
 importable from `video_processor`. Prefer the dedicated modules in new code.
 
@@ -96,8 +97,9 @@ Do not make processing validation depend on a running window or CLI logger.
 Keep future behavior changes separate from structural moves and add a regression
 case for each fix.
 
-## Remaining checks
+## Additional checks
 
-Redirected CLI help still needs a Windows legacy-encoding fix: its existing Unicode
-banner fails under CP1252, so entry-point smoke tests explicitly use UTF-8 mode.
-Interactive visual QA and real neural/GPU inference are outside the automated suite.
+Test on a real desktop for multi-monitor scaling and native window behavior.
+The automated video tests use a substitute for neural inference. Test real
+inference separately with PyTorch, torchvision and the two model files in the
+project root. See [the audit](docs/audit.md) for measurements and remaining work.

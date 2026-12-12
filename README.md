@@ -188,9 +188,13 @@ supports GIF export. The animated WebP/APNG paths limit raw frames to
 
 ### Comparing looks
 
-**Dither → Browse algorithms** renders drafts with the current palette. Mark
-favorites to compare them or save a labeled sheet. With no selection, the
-sheet includes all rendered tiles. Click a tile for a full-resolution render.
+**Dither → Browse algorithms** opens two synchronized previews. Choose
+one, two or four panes. Pick algorithms from the menus or use the arrow
+keys to page through them. Zoom with the wheel and drag to pan all views.
+Double-click or press F to fit. Enable **Full resolution** to render visible
+modes using the original processing dimensions. **Apply** uses the mode
+above that pane. **Save sheet** includes favorites or all modes in draft
+view, and the visible modes in full-resolution view.
 **Processing history** keeps up to 24 recent results in memory within an
 estimated 192 MiB image budget. Restore a thumbnail and change a setting to
 branch, or select versions to compare and export as individual PNGs.

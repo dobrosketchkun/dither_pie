@@ -10,7 +10,7 @@ import tempfile
 def smoke():
     from PIL import Image
     from ui.modern.app import ModernApp
-    from ui.modern.dialogs import gallery_images
+    from ui.modern.dialogs import gallery_images, ModeGallery
     from render_engine import DitherRequest
     from dithering_lib import DitherMode
 
@@ -21,6 +21,12 @@ def smoke():
             try:
                 app.update()
                 assert len(gallery_images()) == len(DitherMode)
+                gallery = ModeGallery(app)
+                gallery.update()
+                gallery.draw()
+                assert len(gallery.visible) == 2
+                assert all(pane.photo is not None for pane in gallery.panes[:2])
+                gallery.close()
                 assert app.tk.call('package', 'present', 'tkdnd')
                 source = Image.linear_gradient('L').resize((32, 32)).convert('RGB')
                 from render_engine import generate_palette

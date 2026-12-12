@@ -1,17 +1,12 @@
 """Searchable actions and an algorithm gallery rendered by the real library."""
-from functools import lru_cache
-from pathlib import Path
-import tkinter as tk
 
 import customtkinter as ctk
-from PIL import Image
-
-from dithering_lib import DitherMode
-from .variations import Comparison, Versions
-from ui.preview_jobs import LatestPreviewJob
-from dataclasses import replace
+from .gallery import ModeGallery, gallery_images
+from .variations import Versions
 from . import theme as T, winchrome
-from .widgets import Btn, Label, make_entry
+from .widgets import Btn, make_entry
+
+__all__ = ['ModeGallery', 'gallery_images', 'CommandPalette', 'Modal']
 
 
 class Modal(winchrome.StableTitlebar, ctk.CTkToplevel):
@@ -32,88 +27,6 @@ class Modal(winchrome.StableTitlebar, ctk.CTkToplevel):
         self.grab_release()
         self.destroy()
 
-
-@lru_cache(maxsize=1)
-def gallery_images():
-    images = []
-    for mode in DitherMode:
-        path = Path(__file__).parent / 'assets' / 'gallery' / (mode.value + '.png')
-        with Image.open(path) as sample:
-            images.append((mode.value, sample.copy()))
-    return images
-
-
-class ModeGallery(Comparison):
-    def __init__(self, app):
-        super().__init__(app, 'Dithering algorithms')
-        self.app = app
-        self.jobs = LatestPreviewJob()
-        self.timer = None
-        self.source = app.pixelized_image or app.current_image
-        if self.source is None:
-            for i, (name, image) in enumerate(gallery_images()):
-                self.add_tile(i, name, image, lambda n=name: self._choose(n), True)
-            self.status.configure(text='Sample artwork')
-            return
-        app._commit_numbers()
-        self.request = app._request_snapshot()
-        self.params = {k: dict(v) for k, v in app.dither_parameters.items()}
-        self.modes = list(DitherMode)
-        self._next()
-        self._poll()
-
-    def changed(self):
-        pending = [name for name in self.app.config.get('favorites', default=[]) if name not in self.picks]
-        self.app.config.set('favorites', value=pending + [n for n, choice in self.picks.items() if choice.get()])
-
-    def _poll(self):
-        self.timer = None
-        self.jobs.poll()
-        if self.jobs.busy:
-            self.timer = self.after(25, self._poll)
-
-    def _next(self):
-        if self.source is not (self.app.pixelized_image or self.app.current_image):
-            self.close()
-            return
-        if not self.modes:
-            self.status.configure(text='Drafts · click a mode to apply')
-            return
-        name = self.modes.pop(0).value
-        self.status.configure(text=f'Rendering {name}…')
-        request = replace(self.request, mode=name, parameters=self.params.get(name, {}))
-        source = self.source
-        small = getattr(self, 'small', None)
-        def compute():
-            from PIL import ImageOps
-            from render_engine import generate_palette
-            colors = request.palette or generate_palette(source, request.palette_name, request.count)
-            sample = small or source
-            if small is None and (source.width > 160 or source.height > 112):
-                sample = ImageOps.contain(source, (160, 112))
-            return sample, colors, replace(request, palette=colors).render(sample)[0]
-
-        def done(value):
-            self.small, colors, image = value
-            self.request = replace(self.request, palette=colors)
-            self.add_tile(len(self.items), name, image, lambda: self._choose(name), True)
-            self._next()
-
-        def failed(error):
-            self.app.set_status(f'{name}: {error}', 'warn')
-            self._next()
-        self.jobs.submit(compute, done, failed)
-
-    def close(self):
-        if self.timer:
-            self.after_cancel(self.timer)
-        self.jobs.close()
-        super().close()
-
-    def _choose(self, name):
-        self.app.dither_mode.set(name)
-        self.app._on_dither_mode_changed(name)
-        self.close()
 
 class CommandPalette(Modal):
     def __init__(self, app):

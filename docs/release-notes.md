@@ -4,7 +4,9 @@
 
 1. Drop a file on the canvas or paste an image with Ctrl+V.
 2. Apply Game Boy DMG from Source → Processing presets.
-3. Open Dither → Browse algorithms, mark two favorites and compare them.
+3. Open Dither → Browse algorithms and pick a mode in each pane.
+   Use the wheel to zoom and drag to pan both panes together. Choose 1:1
+   for actual pixels or Fit to frame the entire image.
 4. Apply a mode and right-click a detail to inspect it at actual size.
 5. Open Processing history to restore an earlier result or export variations.
 6. Press Ctrl+C to copy the current view. Save an edited preset to reuse it

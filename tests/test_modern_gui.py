@@ -89,12 +89,80 @@ class ModernGUITests(unittest.TestCase):
             self.pump()
         self.assertEqual(len(gallery.items), len(DitherMode))
         self.assertGreater(sheet(gallery.selection()).width, 0)
+        self.pump(.25)
+        a,b = gallery.panes[:2]
+        self.assertGreater(a.photo.width(), 260)
+        self.assertEqual(a.photo.width(), b.photo.width())
+        gallery.magnify(3)
+        gallery.move(.65,.5,a)
+        self.pump()
+        self.assertAlmostEqual(gallery.center[0],.65)
+        gallery.page(1)
+        self.assertEqual(gallery.zoom, 3)
+        self.assertEqual(gallery.visible[0], DitherMode.ERROR_DIFFUSION.value)
+        gallery.favorite('bayer', True)
+        gallery.only.select()
+        gallery.filter()
+        self.assertEqual(gallery.visible, ['bayer'])
+        gallery.fit()
+        self.assertEqual(gallery.center, (.5,.5))
         gallery.close()
         app._use_original()
         versions = Versions(app)
         versions.restore(app.history.entries[0])
         self.assertIs(app.dithered_image, original)
         self.assertFalse(app._preview_dirty)
+
+    def test_gallery_shared_pointer_controls(self):
+        from ui.modern.gallery import viewport
+        gallery = ModeGallery(self.app)
+        self.pump(.35)
+        a,b = gallery.panes[:2]
+        a.canvas.event_generate('<MouseWheel>', delta=120, x=120, y=110)
+        self.pump(.1)
+        self.assertGreater(gallery.zoom, 1)
+        a.canvas.event_generate('<ButtonPress-1>', x=120, y=110)
+        a.canvas.event_generate('<B1-Motion>', x=30, y=110)
+        a.canvas.event_generate('<ButtonRelease-1>', x=30, y=110)
+        self.pump(.1)
+        self.assertGreater(gallery.center[0], .5)
+        for pane in (a,b):
+            area = (pane.canvas.winfo_width(),pane.canvas.winfo_height())
+            _,size,_ = viewport(pane.image.size,area,gallery.zoom,gallery.center)
+            self.assertEqual((pane.photo.width(),pane.photo.height()),size)
+        b.select('Error diffusion')
+        self.pump(.1)
+        self.assertEqual(gallery.visible,['none','error_diffusion'])
+        self.assertEqual(b.image,gallery.items['error_diffusion'])
+        self.assertGreater(gallery.center[0], .5)
+        gallery.close()
+
+    def test_gallery_native_detail_and_layout(self):
+        app = self.app
+        source = Image.new('RGB',(680,420),'gray')
+        app._source_loaded(source,None)
+        app.palette_var.set('Test')
+        gallery = ModeGallery(app)
+        self.pump(.3)
+        gallery.actual_size()
+        until = time.monotonic()+30
+        while gallery.jobs.busy:
+            self.assertLess(time.monotonic(),until)
+            self.pump()
+        self.pump(.1)
+        self.assertEqual(len(gallery.selection()),2)
+        self.assertEqual(gallery.detail['bayer'].size,source.size)
+        self.assertEqual(gallery.items['none'].width,320)
+        pane = gallery.panes[0]
+        self.assertEqual(pane.photo.width(),min(pane.canvas.winfo_width(),source.width))
+        gallery.layout.set('1',notify=True)
+        self.pump(.2)
+        self.assertEqual(gallery.visible,['none'])
+        self.assertEqual(pane.photo.width(),source.width)
+        gallery.layout.set('4',notify=True)
+        self.pump(.1)
+        self.assertEqual(len(gallery.visible),4)
+        gallery.close()
 
     def test_preset_save_rename_export_import(self):
         from ui.modern.workflow import Presets
@@ -356,7 +424,7 @@ class ModernGUITests(unittest.TestCase):
     def test_gallery_and_command_palette_use_real_actions(self):
         with patch('dithering_lib.ImageDitherer.apply_dithering', side_effect=AssertionError('Gallery must be pre-rendered')):
             gallery = ModeGallery(self.app)
-        self.assertEqual(len(gallery._images), len(list(DitherMode)))
+        self.assertEqual(len(gallery.items), len(list(DitherMode)))
         gallery._choose(DitherMode.NONE.value)
         self.assertEqual(self.app.dither_mode.get(), DitherMode.NONE.value)
         commands = CommandPalette(self.app)

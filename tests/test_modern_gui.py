@@ -86,6 +86,25 @@ class ModernGUITests(unittest.TestCase):
         self.assertTrue(app.view_controls.winfo_ismapped())
         self.assertFalse(viewer.find_withtag('open-image'))
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows custom title bar')
+    def test_gallery_maximize_and_restore(self):
+        from ui.modern import winchrome
+        self.load()
+        gallery = ModeGallery(self.app)
+        self.addCleanup(gallery.close)
+        self.pump()
+        original = winchrome.window_rect(gallery)
+        x, y, width, height = winchrome.work_area(gallery)
+        gallery._max_btn.invoke()
+        self.pump()
+        self.assertEqual(winchrome.window_rect(gallery), (x, y, x+width, y+height))
+        for _ in range(2):
+            gallery._head._canvas.event_generate('<ButtonPress-1>', x=10, y=10)
+            gallery._head._canvas.event_generate('<ButtonRelease-1>', x=10, y=10)
+        self.pump()
+        self.assertEqual(winchrome.window_rect(gallery), original)
+        self.assertIs(gallery.grab_current(), gallery)
+
     def test_gallery_sheet_renders_missing_modes_on_demand(self):
         self.load()
         app = self.app

@@ -177,7 +177,8 @@ class Pane:
 
 class ModeGallery(Dialog):
     def __init__(self, app):
-        super().__init__(app, 'Dithering algorithms', size=(1120, 790), resizable=True, staged=True)
+        super().__init__(app, 'Dithering algorithms', size=(1120, 790), resizable=True,
+                         staged=True, maximizable=True)
         self.app = app
         self.minsize(760, 490)
         self.area = winchrome.work_area(app) or (

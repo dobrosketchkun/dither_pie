@@ -8,7 +8,7 @@ class Dialog(winchrome.StableTitlebar, ctk.CTkToplevel):
     """Frameless-feeling dialog: own header row, body area, footer actions."""
 
     def __init__(self, parent, title: str, icon: str = None,
-                 size=(520, 420), resizable=False, staged=False):
+                 size=(520, 420), resizable=False, staged=False, maximizable=False):
         super().__init__(parent)
         if staged:
             self.withdraw()
@@ -43,6 +43,9 @@ class Dialog(winchrome.StableTitlebar, ctk.CTkToplevel):
         self._close_btn.bind("<Leave>", lambda e: self._close_btn.configure(
             text_color=T.c("dim")), add="+")
         self._head = head
+        self._maximizable = maximizable
+        self._restore_rect = None
+        self._max_btn = None
 
         self.body = ctk.CTkFrame(self, fg_color="transparent")
         self.body.grid(row=1, column=0, sticky="nsew", padx=18, pady=(14, 0))
@@ -88,17 +91,45 @@ class Dialog(winchrome.StableTitlebar, ctk.CTkToplevel):
         if not winchrome.hide_caption(self, resizable=self._resizable):
             return
         winchrome.round_corners(self, True)
-        self._close_btn.grid(row=0, column=2, sticky="e")
+        if self._maximizable:
+            self._max_btn = ctk.CTkButton(
+                self._head, text=T.ICON["win_max"], width=32, height=28,
+                corner_radius=T.R_CTRL, font=T.icon_font(11),
+                fg_color="transparent", text_color=T.c("dim"),
+                hover_color=T.c("card_hi"), command=self._toggle_maximize)
+            self._max_btn.grid(row=0, column=2, sticky="e")
+        self._close_btn.grid(row=0, column=3, sticky="e")
         from .chrome import drag_targets
         for widget in (self._head,) + tuple(self._head.winfo_children()):
-            if widget is self._close_btn:
+            if widget in (self._close_btn, self._max_btn):
                 continue
             for target in drag_targets(widget):
+                if self._maximizable and isinstance(target, (tk.Canvas, tk.Label)):
+                    target.bind("<Double-Button-1>", self._toggle_maximize, add="+")
                 target.bind("<Button-1>", self._drag_press, add="+")
                 target.bind("<B1-Motion>", self._drag_motion, add="+")
                 target.bind("<ButtonRelease-1>", self._drag_release, add="+")
 
+    def _toggle_maximize(self, event=None):
+        self._drag_release(event)
+        if self._restore_rect is None:
+            area = winchrome.work_area(self)
+            rect = winchrome.window_rect(self)
+            if not area or not rect:
+                return
+            x, y, width, height = area
+            if not winchrome.set_window_rect(self, (x, y, x + width, y + height)):
+                return
+            self._restore_rect = rect
+        elif winchrome.set_window_rect(self, self._restore_rect):
+            self._restore_rect = None
+        restored = self._restore_rect is None
+        winchrome.round_corners(self, restored)
+        self._max_btn.configure(text=T.ICON["win_max" if restored else "win_restore"])
+
     def _drag_press(self, event):
+        if self._restore_rect is not None:
+            return
         self._drag_from = (event.x_root, event.y_root)
 
     def _drag_motion(self, event):

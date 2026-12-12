@@ -42,6 +42,8 @@ import ctypes
 import sys
 from ctypes import wintypes
 
+from ui.windows_dpi import monitor_from_window
+
 IS_WINDOWS = sys.platform == "win32"
 
 GWL_STYLE = -16
@@ -95,8 +97,6 @@ if IS_WINDOWS:
     _user32.GetParent.restype = wintypes.HWND
     _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(_RECT)]
     _user32.GetWindowRect.restype = wintypes.BOOL
-    _user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
-    _user32.MonitorFromWindow.restype = wintypes.HANDLE
     _user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MONITORINFO)]
     _user32.GetMonitorInfoW.restype = wintypes.BOOL
 
@@ -283,8 +283,7 @@ def work_area(window):
     if not IS_WINDOWS:
         return None
     try:
-        monitor = _user32.MonitorFromWindow(hwnd_of(window),
-                                            MONITOR_DEFAULTTONEAREST)
+        monitor = monitor_from_window(hwnd_of(window), MONITOR_DEFAULTTONEAREST)
         info = _MONITORINFO()
         info.cbSize = ctypes.sizeof(_MONITORINFO)
         if not _user32.GetMonitorInfoW(monitor, ctypes.byref(info)):

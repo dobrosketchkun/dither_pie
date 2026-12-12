@@ -1,10 +1,26 @@
 """Routing remains lazy: CLI use must not initialize either GUI."""
+import ctypes
 import sys
 import types
 import unittest
 from unittest.mock import Mock, patch
 
 import dither_pie
+
+
+@unittest.skipUnless(sys.platform == 'win32' and ctypes.sizeof(ctypes.c_void_p) == 8,
+                     'requires 64-bit Windows')
+class WindowsDpiTests(unittest.TestCase):
+    def test_large_monitor_handle_survives_dpi_lookup(self):
+        from ui.windows_dpi import configure_dpi_lookup
+
+        # Check both conversions without passing a synthetic handle to Windows.
+        with patch.object(ctypes.windll, 'shcore', types.SimpleNamespace(GetDpiForMonitor=Mock())):
+            configure_dpi_lookup()
+            result_type = ctypes.windll.user32.MonitorFromWindow.restype
+            argument_type = ctypes.windll.shcore.GetDpiForMonitor.argtypes[0]
+            handle = result_type(0x100010001).value
+            self.assertEqual(argument_type(handle).value, 0x100010001)
 
 
 class LaunchTests(unittest.TestCase):

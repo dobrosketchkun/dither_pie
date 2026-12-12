@@ -48,6 +48,7 @@ from utils import (
 )
 from config_manager import ConfigManager
 from ui.app_icon import set_app_identity, set_app_icon
+from ui.windows_dpi import configure_dpi_lookup
 
 __all__ = [
     'DitheringApp',
@@ -62,6 +63,7 @@ class DitheringApp(ctk.CTk):
     
     def __init__(self):
         set_app_identity()
+        configure_dpi_lookup()
         super().__init__()
         set_app_icon(self)
         

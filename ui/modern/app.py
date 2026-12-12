@@ -28,6 +28,26 @@ from .widgets import (Btn, Card, IconBtn, Label, RecentFileButton, Segmented, Sl
                       StatusBar, Toggle, make_menu)
 
 
+class SidebarPanel(ctk.CTkScrollableFrame):
+    """Coalesce redundant scroll events before CTk flushes the Tk paint queue."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._pending_scroll = None
+        self._scroll_range = None
+        if hasattr(self, '_parent_canvas') and hasattr(self, '_scrollbar'):
+            self._parent_canvas.configure(yscrollcommand=self._schedule_scroll)
+
+    def _schedule_scroll(self, first, last):
+        self._scroll_range = float(first), float(last)
+        if self._pending_scroll is None:
+            self._pending_scroll = self.after_idle(self._update_bar)
+
+    def _update_bar(self):
+        self._pending_scroll = None
+        if self._scroll_range != self._scrollbar.get():
+            self._scrollbar.set(*self._scroll_range)
+
+
 class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.StableTitlebar, ctk.CTk):
     def __init__(self):
         self.history = History()
@@ -130,7 +150,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.panel_title.grid(row=0, column=0, sticky='w', padx=18, pady=(18, 10))
         self.panels = []
         for _ in names:
-            panel = ctk.CTkScrollableFrame(self.sidebar_frame, fg_color='transparent')
+            panel = SidebarPanel(self.sidebar_frame, fg_color='transparent')
             panel.grid_columnconfigure(0, weight=1)
             self.panels.append(panel)
         self._build_source()

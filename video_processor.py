@@ -170,12 +170,23 @@ class VideoProcessor:
                         del first, first_image, first_data
                         for batch in _frame_batches(decoder.stdout, frame_bytes, limit):
                             if pool is not None:
-                                results = pool.map(_process_stream_frame, enumerate(batch, processed))
+                                pending = pool.map_async(_process_stream_frame, list(enumerate(batch, processed)))
+                                while not pending.ready():
+                                    pending.wait(.1)
+                                    if not pending.ready():
+                                        total = info['frame_count']
+                                        fraction = min(.89, .1 + .79 * processed / total) if total else .1
+                                        self._report_progress(fraction, f'Processing frame {processed + 1}')
+                                results = pending.get()
                             else:
                                 results = []
                                 for index, data in enumerate(batch, processed):
                                     if isinstance(ditherer, ImageDitherer):
                                         ditherer.frame_index = index
+                                    if self.progress_callback:
+                                        total = info['frame_count']
+                                        fraction = min(.89, .1 + .79 * index / total) if total else .1
+                                        self._report_progress(fraction, f'Processing frame {index + 1}')
                                     frame = Image.frombytes(input_mode, size, data)
                                     result = _process_frame_image(frame, ditherer, method, max_size,
                                                                   final_resize_multiplier, neural, snapper_plan)

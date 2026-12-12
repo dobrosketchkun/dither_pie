@@ -133,6 +133,12 @@ def validate_config(config: Dict[str, Any], config_path: Path, skip_input_check:
         raise ConfigValidationError("Configuration validation failed:\n" +
                                     "\n".join(f"  - {error}" for error in errors))
 
+    if 'clip' in config:
+        from clip_export import Clip
+        try:
+            Clip(**config['clip'])
+        except (ValueError, TypeError) as error:
+            raise ConfigValidationError(f'Invalid clip settings: {error}') from error
     if 'recipe_version' in config:
         from recipes import validate_recipe
         validate_recipe(config)

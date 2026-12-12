@@ -1,4 +1,5 @@
 """Snapshot-based operations for the production interface. No Tk calls here."""
+
 from dataclasses import dataclass
 
 from dithering_lib import ColorReducer, DitherMode, ImageDitherer
@@ -38,6 +39,10 @@ class DitherRequest:
         return result, colors
 
     def ditherer(self, palette):
-        return ImageDitherer(num_colors=self.count, dither_mode=DitherMode(self.mode),
-                             palette=palette, use_gamma=self.gamma,
-                             dither_params=dict(self.parameters))
+        return ImageDitherer(
+            num_colors=self.count,
+            dither_mode=DitherMode(self.mode),
+            palette=palette,
+            use_gamma=self.gamma,
+            dither_params=dict(self.parameters),
+        )

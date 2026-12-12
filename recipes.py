@@ -1,4 +1,5 @@
 """Portable, path-free processing settings shared by desktop and CLI."""
+
 from pathlib import Path
 
 from dithering_lib import DitherMode, ImageDitherer
@@ -14,9 +15,14 @@ def validate_recipe(job):
     pix, dith, pal, resize = (job[k] for k in FIELDS[1:])
     if type(job['recipe_version']) is not int or job['recipe_version'] != 1:
         raise ConfigValidationError('Unsupported recipe version')
-    if (pix['method'] not in ('regular', 'neural') or not dith['enabled']
-            or pal['source'] not in (*SOURCES.values(), 'embedded')
-            or pal['num_colors'] > 256 or pix['max_size'] > 8192 or resize['multiplier'] > 64):
+    if (
+        pix['method'] not in ('regular', 'neural')
+        or not dith['enabled']
+        or pal['source'] not in (*SOURCES.values(), 'embedded')
+        or pal['num_colors'] > 256
+        or pix['max_size'] > 8192
+        or resize['multiplier'] > 64
+    ):
         raise ConfigValidationError('Unsupported recipe method, palette or dimensions')
     specs = ImageDitherer.get_mode_parameters(DitherMode(dith['mode'])) or {}
     for key, value in dith['parameters'].items():
@@ -38,15 +44,26 @@ def normalize(data):
 
 
 def recipe(request, spec=None, scale=1):
-    pal = dict(source=SOURCES.get(request.palette_name, 'embedded'),
-               num_colors=request.count, use_gamma=request.gamma)
+    pal = dict(
+        source=SOURCES.get(request.palette_name, 'embedded'),
+        num_colors=request.count,
+        use_gamma=request.gamma,
+    )
     if pal['source'] == 'embedded':
         pal['colors'] = [list(map(int, color)) for color in request.palette]
-    return normalize(dict(recipe_version=1,
-        pixelization=dict(enabled=bool(spec), method=spec[0] if spec else 'regular',
-                          max_size=spec[1] if spec else 128),
-        dithering=dict(enabled=True, mode=request.mode, parameters=request.parameters),
-        palette=pal, final_resize=dict(enabled=scale > 1, multiplier=scale)))
+    return normalize(
+        dict(
+            recipe_version=1,
+            pixelization=dict(
+                enabled=bool(spec),
+                method=spec[0] if spec else 'regular',
+                max_size=spec[1] if spec else 128,
+            ),
+            dithering=dict(enabled=True, mode=request.mode, parameters=request.parameters),
+            palette=pal,
+            final_resize=dict(enabled=scale > 1, multiplier=scale),
+        )
+    )
 
 
 def request_for(job):
@@ -58,12 +75,21 @@ def request_for(job):
 
 def starters():
     from ui.modern.library import LIBRARY_PALETTES
+
     library = {n: colors for n, _, colors in LIBRARY_PALETTES}
     bw = [(0, 0, 0), (255, 255, 255)]
+
     def build(mode, edge, colors=None, count=16, **params):
-        req = DitherRequest(mode, len(colors) if colors else count, False,
-                            EMBEDDED if colors else 'Median Cut', colors, params)
+        req = DitherRequest(
+            mode,
+            len(colors) if colors else count,
+            False,
+            EMBEDDED if colors else 'Median Cut',
+            colors,
+            params,
+        )
         return recipe(req, ('regular', edge))
+
     return {
         'Game Boy DMG': build('bayer', 144, library['Game Boy DMG']),
         'Early Macintosh': build('error_diffusion', 342, bw),

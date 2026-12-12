@@ -1,6 +1,4 @@
 """Desktop source decoding and shared render contracts."""
-from fractions import Fraction
-import subprocess
 
 from PIL import Image
 from utils import has_actual_transparency
@@ -15,13 +13,5 @@ def read_image(path):
 
 
 def read_video_frame(path, info, index=0):
-    if str(path).lower().endswith('.gif'):
-        from video_snapper import read_clip_frame
-        return read_clip_frame(path, info, index)
-    rate = float(Fraction(info['fps_fraction']))
-    command = ['ffmpeg', '-v', 'error', '-ss', str(index / rate), '-i', str(path),
-               '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', '-']
-    result = subprocess.run(command, capture_output=True, check=True)
-    from io import BytesIO
-    with Image.open(BytesIO(result.stdout)) as image:
-        return image.convert('RGB')
+    from video_snapper import read_clip_frame
+    return read_clip_frame(path, info, index)

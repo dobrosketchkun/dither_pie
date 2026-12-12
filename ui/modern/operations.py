@@ -104,12 +104,13 @@ class Operations:
             self._rendered_request = request
             from .variations import Revision
             from recipes import recipe
-            scale = int(self.resize_multiplier_entry.get()) if self.final_resize_var.get() else 1
             try:
-                settings = recipe(request, self._pixelize_spec, scale)
+                scale = self.resize_multiplier_entry.get() if self.final_resize_var.get() else 1
+                settings = recipe(request, self._pixelize_spec, int(scale))
             except Exception as error:
-                self.set_status(f'History unavailable: {error}', 'warn')
+                history_warning = str(error)
             else:
+                history_warning = None
                 self.history.add(Revision(self.current_image, self.pixelized_image, request, result,
                     settings, self._pixelization_method, self._pixelize_spec, self._snapper_plan,
                     self._last_loaded_file, self._video_info))
@@ -120,7 +121,10 @@ class Operations:
             if view_revision == self._view_revision and (activate or self.display_state == 'dithered'):
                 self.show_view('Dithered')
             self._update_resize_preview()
-            self.set_status(f'Applied: {request.palette_name} · {request.mode}')
+            if history_warning:
+                self.set_status(f'Applied without history: {history_warning}', 'warn')
+            else:
+                self.set_status(f'Applied: {request.palette_name} · {request.mode}')
         cached = self.history.find(source, request)
         if cached is not None:
             done(cached)

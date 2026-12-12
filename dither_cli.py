@@ -19,8 +19,11 @@ from rich.logging import RichHandler
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn
 
 # Local imports
-from dithering_lib import DitherMode, ImageDitherer, ColorReducer, PixelizeMethod, PaletteSource
+from dithering_lib import DitherMode, PixelizeMethod, PaletteSource
+from render_engine import DitherRequest, generate_palette
+from recipes import SOURCES
 from video_processor import VideoProcessor
+from clip_export import Clip
 from pixelization import NeuralPixelizer, pixelize_regular
 from processing_config import (
     ConfigValidationError, validate_config, load_config, detect_mode,
@@ -31,7 +34,6 @@ from utils import (
     has_actual_transparency,
     check_save_format,
     save_image_atomic,
-    split_alpha,
 )
 from PIL import Image
 
@@ -199,24 +201,9 @@ def setup_palette_from_config(palette_config: Dict[str, Any], source_image: Imag
 
     if source == 'embedded':
         return [tuple(c) for c in palette_config['colors']], len(palette_config['colors'])
-    if source in (PaletteSource.MEDIAN_CUT.value, PaletteSource.KMEANS.value):
-        source_rgb, source_alpha = split_alpha(source_image)
-        source_mask = None if source_alpha is None else (source_alpha > 0)
-
-    if source == PaletteSource.MEDIAN_CUT.value:
-        logger.info(f"Generating palette: [cyan]{source}[/] ({num_colors} colors)")
-        palette = ColorReducer.reduce_colors(source_rgb, num_colors, mask=source_mask)
-
-    elif source == PaletteSource.KMEANS.value:
-        logger.info(f"Generating palette: [cyan]{source}[/] ({num_colors} colors)")
-        palette = ColorReducer.generate_kmeans_palette(
-            source_rgb, num_colors, random_state=42, mask=source_mask
-        )
-
-    elif source == PaletteSource.UNIFORM.value:
-        logger.info(f"Generating palette: [cyan]{source}[/] ({num_colors} colors)")
-        palette = ColorReducer.generate_uniform_palette(num_colors)
-        
+    if source in SOURCES.values():
+        name = next(name for name, key in SOURCES.items() if key == source)
+        palette = generate_palette(source_image, name, num_colors)
     elif source.startswith("file:"):
         # Extract from another image file (use num_colors from config)
         file_path = source[5:]  # Remove "file:" prefix
@@ -224,17 +211,8 @@ def setup_palette_from_config(palette_config: Dict[str, Any], source_image: Imag
             raise ConfigValidationError(f"Palette source image not found: {file_path}")
         
         logger.info(f"Extracting palette from: [cyan]{file_path}[/] ({num_colors} colors)")
-        # A reference image's invisible pixels should not shape the palette any
-        # more than the target image's should.
         with Image.open(file_path) as reference:
-            ref_image, ref_alpha = split_alpha(reference)
-        ref_mask = None if ref_alpha is None else (ref_alpha > 0)
-        if ref_mask is not None:
-            logger.info("[dim]Reference has transparency - extracting from opaque pixels only[/]")
-        palette = ColorReducer.generate_kmeans_palette(
-            ref_image, num_colors, random_state=42, mask=ref_mask
-        )
-        
+            palette = generate_palette(reference, 'K-means', num_colors)
     else:
         name = source[7:] if source.startswith('custom:') else source
         palette = PaletteManager().get_palette_colors_rgb(name)
@@ -326,7 +304,6 @@ def process_single_image(config: Dict[str, Any]) -> bool:
             # Setup palette (returns palette and actual color count)
             palette, actual_num_colors = setup_palette_from_config(config["palette"], processed_image)
             
-            from render_engine import DitherRequest
             request = DitherRequest(dither_mode_str, actual_num_colors, config["palette"]["use_gamma"],
                                     config["palette"]["source"], tuple(palette), dither_params)
             processed_image, _ = request.render(processed_image)
@@ -403,7 +380,8 @@ def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[Neur
             logger.info(f"Video: {video_info['width']}x{video_info['height']}, "
                        f"{video_info['fps']:.2f} fps, {video_info['frame_count']} frames")
         except Exception as e:
-            logger.warning(f"Could not get video info: {e}")
+            logger.error(f"Could not get video info: {e}")
+            return False
 
         ditherer = None
         if config['dithering']['enabled']:
@@ -415,26 +393,15 @@ def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[Neur
                 first_frame = snapper_plan.render(first_frame)
             elif config['pixelization']['enabled'] and config['pixelization']['method'] == PixelizeMethod.REGULAR.value:
                 first_frame = pixelize_regular(first_frame, config['pixelization']['max_size'])
-            # Setup palette (returns palette and actual color count)
+            elif config['pixelization']['enabled'] and config['pixelization']['method'] == PixelizeMethod.NEURAL.value:
+                neural_pixelizer = neural_pixelizer or NeuralPixelizer()
+                first_frame = neural_pixelizer.pixelize(first_frame, config['pixelization']['max_size'])
             palette, actual_num_colors = setup_palette_from_config(config["palette"], first_frame)
 
-            # Setup ditherer
-            dither_mode_str = config["dithering"]["mode"]
-            dither_params = config["dithering"].get("parameters", {})
-
-            try:
-                dither_mode = DitherMode(dither_mode_str)
-            except ValueError:
-                logger.error(f"Invalid dither mode: {dither_mode_str}")
-                return False
-
-            ditherer = ImageDitherer(
-                num_colors=actual_num_colors,
-                dither_mode=dither_mode,
-                palette=palette,
-                use_gamma=config["palette"]["use_gamma"],
-                dither_params=dither_params
-            )
+            d = config['dithering']
+            request = DitherRequest(d['mode'], actual_num_colors, config['palette']['use_gamma'],
+                                    config['palette']['source'], tuple(palette), d['parameters'])
+            ditherer = request.ditherer(palette)
 
         # Setup pixelization function
         pixelize_func = None
@@ -472,6 +439,7 @@ def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[Neur
                 ditherer,
                 pixelize_func=pixelize_func,
                 final_resize_multiplier=final_resize_multiplier,
+                **({'clip': Clip(**config['clip'])} if 'clip' in config else {}),
                 **({'snapper_plan': snapper_plan} if snapper_plan is not None else {})
             )
 

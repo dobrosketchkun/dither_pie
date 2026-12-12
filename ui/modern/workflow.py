@@ -1,4 +1,5 @@
 """Desktop actions for portable recipes and presets."""
+
 from pathlib import Path
 from tkinter import filedialog, simpledialog
 import json
@@ -19,17 +20,21 @@ class Workflow:
     def current_recipe(self):
         self._commit_numbers()
         if self.pixelized_image and not self._pixelize_spec:
-            raise ValueError('Manual edits and Snapper results need a flattened input. '
-                             'Copy the pixelized view and paste it first.')
+            raise ValueError(
+                'Manual edits and Snapper results need a flattened input. '
+                'Copy the pixelized view and paste it first.'
+            )
         scale = int(self.resize_multiplier_entry.get()) if self.final_resize_var.get() else 1
         return recipe(self._request_snapshot(), self._pixelize_spec, scale)
 
     def _set_recipe_controls(self, job):
         req = request_for(job)
         pix, resize = job['pixelization'], job['final_resize']
-        for entry, value in ((self.max_size_entry, pix['max_size']),
-                             (self.colors_entry, req.count),
-                             (self.resize_multiplier_entry, resize['multiplier'])):
+        for entry, value in (
+            (self.max_size_entry, pix['max_size']),
+            (self.colors_entry, req.count),
+            (self.resize_multiplier_entry, resize['multiplier']),
+        ):
             field = next(item for item in self._numbers if item.entry is entry)
             field.var.set(value)
             field._sync_entry()
@@ -52,6 +57,9 @@ class Workflow:
             raise ValueError('Open an image or video before applying a preset.')
         pix = job['pixelization']
         spec = (pix['method'], pix['max_size']) if pix['enabled'] else None
+
+        if spec and spec[0] == 'neural' and self.source_has_alpha:
+            raise ValueError('Neural pixelization requires opaque input.')
 
         def compute():
             if not spec:
@@ -84,13 +92,21 @@ class Presets(Dialog):
         self.description.grid(row=1, column=0, sticky='w')
         self.status = Label(self.body, '', 'small', wraplength=540)
         self.status.grid(row=2, column=0, sticky='w')
-        for i, (title, action) in enumerate([
-                ('Save current settings as…', self.save), ('Rename saved preset', self.rename),
-                ('Import recipe…', self.load), ('Export selected recipe…', self.export)]):
+        for i, (title, action) in enumerate(
+            [
+                ('Save current settings as…', self.save),
+                ('Rename saved preset', self.rename),
+                ('Import recipe…', self.load),
+                ('Export selected recipe…', self.export),
+            ]
+        ):
             Btn(self.body, title, command=lambda f=action: self.run(f)).grid(
-                row=i+3, column=0, sticky='ew', pady=3)
-        self.add_actions(Btn(self.footer, 'Close', command=self.close),
-                         Btn(self.footer, 'Apply', variant='primary', command=lambda: self.run(self.apply)))
+                row=i + 3, column=0, sticky='ew', pady=3
+            )
+        self.add_actions(
+            Btn(self.footer, 'Close', command=self.close),
+            Btn(self.footer, 'Apply', variant='primary', command=lambda: self.run(self.apply)),
+        )
         self.refresh(next(iter(self.builtins)))
 
     def run(self, action):
@@ -109,7 +125,7 @@ class Presets(Dialog):
         job = normalize(self.options[name])
         req = request_for(job)
         pix = job['pixelization']
-        size = f"{pix['method']} · {pix['max_size']} px" if pix['enabled'] else 'Original size'
+        size = f'{pix["method"]} · {pix["max_size"]} px' if pix['enabled'] else 'Original size'
         self.description.configure(text=f'{size}\n{req.mode} · {req.count} colors\n{req.palette_name}')
         self.status.configure(text='')
 
@@ -149,8 +165,9 @@ class Presets(Dialog):
             self.store(json.loads(Path(path).read_text(encoding='utf-8')), suggested=Path(path).stem)
 
     def export(self):
-        path = filedialog.asksaveasfilename(parent=self, defaultextension='.json',
-                                            initialfile=self.menu.get() + '.json')
+        path = filedialog.asksaveasfilename(
+            parent=self, defaultextension='.json', initialfile=self.menu.get() + '.json'
+        )
         if path:
             write_json_atomic(path, normalize(self.options[self.menu.get()]))
             self.status.configure(text='Recipe exported')

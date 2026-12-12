@@ -483,7 +483,7 @@ class ModernGUITests(unittest.TestCase):
         with patch('ui.modern.timeline.available_encoders', return_value=['libx264']):
             timeline = Timeline(app)
             until = time.monotonic()+30
-            while timeline.jobs.busy:
+            while timeline.thumbnails.busy:
                 self.assertLess(time.monotonic(),until)
                 self.pump()
             self.assertEqual(len(timeline.strip.winfo_children()),6)

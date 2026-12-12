@@ -1,0 +1,12 @@
+{
+  "recipe_version": 1,
+  "pixelization": {"enabled": true, "method": "regular", "max_size": 144},
+  "dithering": {"enabled": true, "mode": "bayer", "parameters": {"size": "4x4"}},
+  "palette": {
+    "source": "embedded",
+    "num_colors": 4,
+    "use_gamma": false,
+    "colors": [[15, 56, 15], [48, 98, 48], [139, 172, 15], [155, 188, 15]]
+  },
+  "final_resize": {"enabled": true, "multiplier": 3}
+}

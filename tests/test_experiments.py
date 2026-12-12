@@ -28,6 +28,25 @@ class ExperimentTests(unittest.TestCase):
             _, ids = _palette_query(tree, points, 2)
         self.assertTrue((ids[:, 0] == 0).all())
 
+    def test_documented_recipe_and_clip(self):
+        import json
+        from dither_cli import process_single_image
+        from processing_config import validate_config
+
+        path = Path(__file__).resolve().parents[1] / 'examples' / 'recipe_dmg.json'
+        recipe = normalize(json.loads(path.read_text(encoding='utf-8')))
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'sample.png'
+            output = Path(folder) / 'result.png'
+            Image.new('RGB', (32, 24), 'white').save(source)
+            job = dict(recipe, input=str(source), output=str(output))
+            self.assertTrue(process_single_image(validate_config(job, path)))
+            with Image.open(output) as image:
+                self.assertEqual(image.size, (576, 432))
+                self.assertIn(list(image.getpixel((0, 0))), recipe['palette']['colors'])
+            with self.assertRaises(ConfigValidationError):
+                validate_config(dict(job, clip={'quality': 100}), path)
+
     def test_invalid_recipe(self):
         for key, value in [
             ('recipe_version', 2),

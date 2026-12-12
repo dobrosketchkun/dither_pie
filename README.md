@@ -106,6 +106,28 @@ Place in project root:
 - `alias_net.pth`
 
 The generator checkpoint contains the VGG feature weights. The reference image ships with Dither Pie.
+You can set `DITHER_PIE_WEIGHTS` to an existing model directory to avoid
+duplicate downloads. Run `python verify_models.py` to check both files.
+Neural loading verifies the SHA-256 hashes against the tested checkpoints.
+
+### Optional CUDA palette queries
+
+Set `DITHER_PIE_CUDA=1` before launch to try CUDA for large integer RGB
+nearest-color and matrix dithering operations. This requires CUDA-enabled
+PyTorch. Small images, fractional colors, pool workers and environments
+without CUDA use SciPy. Leave the variable unset for CPU palette matching.
+Neural pixelization chooses its device independently.
+
+### Windows portable build
+
+Install PyInstaller alongside the normal requirements, then run
+`python tools/build_windows.py`. The script builds into a new directory
+under `__temp__` and runs an offline GUI smoke test. Copy the entire
+**DitherPie** folder, including **_internal**, into a writable location and
+launch **DitherPie.exe**. The default build omits PyTorch. Install the
+neural requirements and add `--neural` when building to include the neural
+runtime. Model files remain external. Video processing requires FFmpeg
+and FFprobe on PATH. See [release notes](docs/release-notes.md).
 
 ---
 

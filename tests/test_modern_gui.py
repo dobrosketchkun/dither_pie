@@ -96,6 +96,55 @@ class ModernGUITests(unittest.TestCase):
         self.assertIs(app.dithered_image, original)
         self.assertFalse(app._preview_dirty)
 
+    def test_preset_save_rename_export_import(self):
+        from ui.modern.workflow import Presets
+        self.load()
+        dialog = Presets(self.app)
+        path = self.root / 'look.json'
+        with patch('tkinter.simpledialog.askstring', side_effect=['New', 'Renamed', 'Imported']):
+            dialog.save()
+            dialog.rename()
+            with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+                dialog.export()
+            with patch('tkinter.filedialog.askopenfilename', return_value=str(path)):
+                dialog.load()
+        saved = ConfigManager(str(self.root / 'config.json')).get('presets')
+        self.assertEqual(set(saved), {'Renamed', 'Imported'})
+        self.assertEqual(saved['Renamed'], saved['Imported'])
+        dialog.apply()
+        self.finish()
+        self.assertIsNotNone(self.app.dithered_image)
+
+    def test_full_result_replaces_draft_and_uses_native_size(self):
+        from threading import Event
+        app = self.app
+        source = Image.new('RGB', (1200, 900), 'gray')
+        app._source_loaded(source, None)
+        app.palette_var.set('Test')
+        release = Event()
+        original = DitherRequest.render
+        def render(req, image):
+            if image is source:
+                release.wait(10)
+            return original(req, image)
+        with patch.object(DitherRequest, 'render', render):
+            app._on_apply_dithering()
+            try:
+                until = time.monotonic()+10
+                while not getattr(app, '_draft_visible', False):
+                    self.assertLess(time.monotonic(), until)
+                    self.pump()
+                self.assertLess(app.image_viewer.image_a.width, source.width)
+                with patch('tkinter.filedialog.asksaveasfilename') as ask:
+                    app.save_image()
+                    ask.assert_not_called()
+            finally:
+                release.set()
+            self.finish()
+        self.assertFalse(app._draft_visible)
+        self.assertEqual(app.image_viewer.image_a.size, source.size)
+        self.assertEqual(app.history.entries[0].result[0].size, source.size)
+
     def test_recipe_roundtrip_gui_cli(self):
         from recipes import starters
         from ui.modern.workflow import Presets

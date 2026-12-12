@@ -2,6 +2,15 @@
 
 This folder contains example configuration files for various use cases.
 
+## Portable desktop recipe
+
+Import `recipe_dmg.json` in **Source → Processing presets** or run it with a
+file argument. It includes all four colors and needs no palette library.
+
+```bash
+python ../dither_pie.py recipe_dmg.json artwork.png
+```
+
 ## Basic Examples
 
 ### `image_basic.json`
@@ -145,4 +154,3 @@ Available dithering algorithms (use in `"dithering.mode"`):
 4. Run: `python ../dither_pie.py your_config.json`
 
 For more information, see `../README_NEW.md`
-

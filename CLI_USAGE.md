@@ -563,3 +563,27 @@ done
 ---
 
 **For issues or questions, see the main README or project repository.**
+
+## Portable recipes and video ranges
+
+Run a desktop recipe with an input override.
+
+```bash
+python dither_pie.py examples/recipe_dmg.json artwork.png
+```
+
+Version 1 recipes contain only recipe_version, pixelization, dithering,
+palette and final_resize. Use the embedded palette source and an array of
+RGB triples for portable colors. The GUI imports these JSON files under
+Source → Processing presets. For a regular CLI job, supply input and output
+paths as usual. For example, add this optional section at the top level of
+a video job to select a range in seconds and H.264 quality.
+
+```json
+"clip": {"start": 1.5, "end": 4.0, "codec": "libx264", "quality": 18}
+```
+
+Omit end to run through the rest of the input. Available codec names depend
+on FFmpeg and hardware support. The GUI probes supported choices.
+Use an output ending in .apng or .webp for a silent animation, or .frames
+for a new directory of PNGs with a durations_ms.json file.

@@ -83,12 +83,12 @@ The desktop waits for a pending save on close and allows retry after failure.
    direct inference and the GUI's Neural Pixelize worker produced a 32 × 24
    RGB image on an RTX 3060 Laptop GPU. Long-running neural video processing
    remains unverified.
-2. **Large-image responsiveness.** The main canvas resizes images and creates
-   Tk photos on the UI thread. Measure with large RGBA sources, then move PIL work to a
-   bounded worker while keeping Tk object creation on the UI thread.
-3. **Cancellation latency.** Video processing checks cancellation at progress
-   boundaries. A slow pool batch or blocked subprocess can delay shutdown.
-   Test cancellation during decoding, inference, encoding and muxing.
+2. **Large-image responsiveness.** Large downscales now use a background
+   pyramid. Tk photos and viewport compositing still run on the main thread.
+   Compare repeated measurements with the same monitor scaling and workload.
+3. **Cancellation latency.** Pool results are polled at 100 ms intervals.
+   A blocked decoder, individual inference call or mux subprocess can still
+   delay shutdown. Test these with long clips before release.
 4. **Compatibility and visual QA.** Check the single desktop on mixed-DPI
    monitors and other operating systems. Live Lospec downloads and external
    callers of removed GUI classes were outside the automated checks.

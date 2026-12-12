@@ -479,6 +479,18 @@ class ModernGUITests(unittest.TestCase):
         app.load_video(str(source))
         self.finish()
         self.assertTrue(app.is_video)
+        from ui.modern.timeline import Timeline
+        with patch('ui.modern.timeline.available_encoders', return_value=['libx264']):
+            timeline = Timeline(app)
+            until = time.monotonic()+30
+            while timeline.jobs.busy:
+                self.assertLess(time.monotonic(),until)
+                self.pump()
+            self.assertEqual(len(timeline.strip.winfo_children()),6)
+            timeline.seek(3)
+            timeline.mark(timeline.end)
+            timeline.apply()
+        self.assertAlmostEqual(app.clip.end, 4*1001/24000, places=5)
         self.assertEqual(app.btn_pixelize_editor.cget('state'), 'disabled')
         self.assertEqual(app.current_image.size, (32, 24))
         app.palette_var.set('Test')
@@ -494,6 +506,7 @@ class ModernGUITests(unittest.TestCase):
         info = VideoProcessor().get_video_info(str(output))
         self.assertEqual((info['width'], info['height']), (64, 48))
         self.assertEqual(info['fps_fraction'], '24000/1001')
+        self.assertEqual(info['frame_count'], 4)
         self.assertFalse(app.status_bar._progress_shown)
 
     def test_failed_load_preserves_previous_exportable_preview(self):

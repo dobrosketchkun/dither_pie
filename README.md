@@ -149,6 +149,21 @@ GPL, ACT and single-row or single-column PNG palettes. Usage estimates count
 visible source pixels by nearest RGB swatch. **Use and lock colors** keeps
 these colors when opening other files. Choose a generated palette to unlock.
 
+### Timeline and animation
+
+In **Source → Timeline and clip settings**, scrub the original, preview up
+to 12 processed frames, or lock a palette sampled at 12 positions across
+the video. Save in/out times in seconds and choose an encoder tested on
+the current machine. Encoder quality scales vary. Smaller numbers generally
+give higher quality. MP4 retains compatible sound and subtitle tracks and
+uses the average frame rate. Scrubbing video uses that same rate.
+
+**Process and save video** also offers silent animated WebP, APNG and a
+new `.frames` directory containing numbered PNGs and `durations_ms.json`.
+These use source frame times rounded to milliseconds. GIF input also
+supports GIF export. The animated WebP/APNG paths limit raw frames to
+256 MiB. Use a shorter clip or a sequence for larger jobs.
+
 ### Comparing looks
 
 **Dither → Browse algorithms** renders drafts with the current palette. Mark

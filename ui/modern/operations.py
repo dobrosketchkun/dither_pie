@@ -260,6 +260,8 @@ class Operations:
         self.current_image = image
         self.is_video = video_info is not None
         self.video_path = str(path) if self.is_video else None
+        if self._video_info is not video_info:
+            self.clip = None
         self._video_info = video_info
         self._last_loaded_file = str(path) if path is not None else None
         self.source_has_alpha = has_actual_transparency(image) or bool(video_info and video_info.get('has_alpha'))
@@ -276,6 +278,13 @@ class Operations:
         self._refresh_recent()
         self._refresh_palettes()
         self.set_status('Video loaded' if self.is_video else 'Image loaded')
+
+    def open_timeline(self):
+        if self.is_video and self._video_info.get('frame_count'):
+            from .timeline import Timeline
+            Timeline(self)
+        else:
+            self.set_status('A video with a known duration is required', 'warn')
 
     def load_random_frame(self):
         if not self.is_video or not self._video_info:
@@ -458,6 +467,8 @@ class Operations:
         animated_gif = str(self.video_path).lower().endswith('.gif')
         extension = '.gif' if animated_gif else '.mp4'
         formats = [('GIF animation', '*.gif'), ('MP4 video', '*.mp4')] if animated_gif else [('MP4 video', '*.mp4')]
+        formats.extend([('Animated WebP', '*.webp'), ('Animated PNG', '*.apng'),
+                        ('PNG sequence folder', '*.frames')])
         path = filedialog.asksaveasfilename(parent=self,
             initialdir=self.config.get_last_path('save'), defaultextension=extension,
             initialfile=self._output_name(extension, video=True), filetypes=formats)
@@ -465,6 +476,7 @@ class Operations:
             return
         self.config.update_last_path('save', path)
         source = self.video_path
+        clip = self.clip
         request = self._rendered_request
         palette = list(self.last_palette) if self.last_palette else None
         spec = self._pixelize_spec
@@ -483,7 +495,7 @@ class Operations:
             processor = VideoProcessor(workers, progress)
             options = {'snapper_plan': plan} if plan is not None else {}
             return processor.process_video_streaming(source, path, request.ditherer(palette) if request else None,
-                pixelize_func=spec, final_resize_multiplier=multiplier, **options)
+                pixelize_func=spec, final_resize_multiplier=multiplier, clip=clip, **options)
         def done(ok):
             self._video_busy = False
             self.status_bar.hide_progress()
@@ -506,6 +518,7 @@ class Operations:
             (self.btn_pixelize_neural, ready and not self.source_has_alpha),
             (self.btn_pixelize_editor, ready and not self.is_video),
             (self.btn_pixel_snapper, ready and not self._video_busy),
+            (self.timeline_button, ready and self.is_video and not self._video_busy),
             (self.random_frame_button, ready and self.is_video),
             (self.apply_video_button, ready and self.is_video and not self._video_busy),
         ):

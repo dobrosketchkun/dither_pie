@@ -8,7 +8,7 @@ from PIL import Image, GifImagePlugin
 from scipy.spatial import cKDTree
 
 
-def process_gif(source, destination, ditherer, method, max_size, multiplier, snapper_plan, progress):
+def process_gif(source, destination, ditherer, method, max_size, multiplier, snapper_plan, progress, clip=None):
     from pixelization import pixelize_regular
     palette_plan = snapper_plan
     if palette_plan is None and ditherer is None:
@@ -28,9 +28,17 @@ def process_gif(source, destination, ditherer, method, max_size, multiplier, sna
         with Image.open(source) as animation, staged.open('wb') as output:
             loop = animation.info.get('loop')
             palette = tree = None
+            elapsed = 0
+            written = 0
             for index in range(animation.n_frames):
                 animation.seek(index)
                 duration = max(10, int(animation.info.get('duration', 100)))
+                start = elapsed
+                elapsed += duration
+                if clip:
+                    duration = min(elapsed, round(clip.end*1000) if clip.end else elapsed) - max(start, round(clip.start*1000))
+                    if duration <= 0:
+                        continue
                 image = animation.convert('RGBA')
                 if snapper_plan is not None:
                     image = snapper_plan.render(image)
@@ -39,6 +47,7 @@ def process_gif(source, destination, ditherer, method, max_size, multiplier, sna
                 elif method == 'neural':
                     raise ValueError('Neural pixelization cannot preserve GIF transparency; choose Regular or Snapper.')
                 if ditherer is not None:
+                    ditherer.frame_index = index
                     image = ditherer.apply_dithering(image)
                 if multiplier:
                     image = image.resize((image.width * multiplier, image.height * multiplier), Image.Resampling.NEAREST)
@@ -60,7 +69,7 @@ def process_gif(source, destination, ditherer, method, max_size, multiplier, sna
                     indices[visible] = chosen
                 frame = Image.fromarray(indices, 'P')
                 frame.putpalette(palette_bytes)
-                if index == 0:
+                if written == 0:
                     info = {'optimize': False, 'duration': duration}
                     if transparent:
                         info.update(transparency=255, background=255)
@@ -72,7 +81,10 @@ def process_gif(source, destination, ditherer, method, max_size, multiplier, sna
                 options = {'transparency': 255} if transparent else {}
                 for block in GifImagePlugin.getdata(frame, duration=duration, disposal=2, **options):
                     output.write(block)
+                written += 1
                 progress(.1 + .85 * (index + 1) / animation.n_frames, f'Processed {index + 1} GIF frames')
+            if not written:
+                raise ValueError('No frames in selected range.')
             output.write(b';')
         os.replace(staged, destination)
     progress(1, 'Animation processing complete!')

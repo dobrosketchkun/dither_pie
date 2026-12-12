@@ -56,7 +56,7 @@ class VideoProcessor:
                                 pixelize_func: Optional[Tuple[str, int]] = None,
                                 batch_size: int = 15,
                                 final_resize_multiplier: Optional[int] = None,
-                                snapper_plan=None, snapper_settings=None) -> bool:
+                                snapper_plan=None, snapper_settings=None, clip=None) -> bool:
         """Stream RGB frames in bounded batches through one persistent pool.
 
         pixelize_func is the legacy (method, max_size) tuple. Neural inference
@@ -76,6 +76,8 @@ class VideoProcessor:
             source, destination = Path(input_path).resolve(), Path(output_path).resolve()
             if source == destination:
                 raise ValueError('Input and output video paths must differ')
+            from clip_export import Clip
+            clip = clip or Clip()
             info = self.get_video_info(str(source))
             size = (info['width'], info['height'])
             rate = info['fps_fraction']
@@ -98,11 +100,19 @@ class VideoProcessor:
                     raise ValueError('GIF export currently requires an animated GIF source')
                 from gif_processor import process_gif
                 return process_gif(source, destination, ditherer, method, max_size,
-                                   final_resize_multiplier, snapper_plan, self._report_progress)
+                                   final_resize_multiplier, snapper_plan, self._report_progress, clip)
             if method == PixelizeMethod.NEURAL.value and input_mode == 'RGBA':
                 raise ValueError('Neural pixelization cannot preserve animation transparency')
             neural = NeuralPixelizer() if method == PixelizeMethod.NEURAL.value else None
             destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.suffix.lower() in ('.frames','.webp','.apng'):
+                from clip_export import export
+                def render(image, index):
+                    if isinstance(ditherer, ImageDitherer):
+                        ditherer.frame_index = index
+                    return _process_frame_image(image, ditherer, method, max_size,
+                        final_resize_multiplier, neural, snapper_plan, animation=True)
+                return export(source, destination, info, clip, render, self._report_progress)
             self._report_progress(0.0, 'Starting streaming video processing...')
 
             with tempfile.TemporaryDirectory(prefix='dither_', dir=destination.parent) as directory:
@@ -112,7 +122,7 @@ class VideoProcessor:
                 with ExitStack() as resources:
                     decode_errors = resources.enter_context(tempfile.TemporaryFile())
                     decode_command = [
-                        'ffmpeg', '-nostdin', '-v', 'error', '-i', str(source),
+                        'ffmpeg', '-nostdin', '-v', 'error', *clip.seek(), '-i', str(source),
                         '-map', '0:v:0', '-an', '-sn', '-dn',
                         '-vf', f'fps={rate}', '-pix_fmt', 'rgba' if input_mode == 'RGBA' else 'rgb24', '-f', 'rawvideo', 'pipe:1',
                     ]
@@ -138,8 +148,7 @@ class VideoProcessor:
                         'ffmpeg', '-nostdin', '-v', 'error', '-y',
                         '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                         '-s:v', f'{output_size[0]}x{output_size[1]}', '-framerate', rate,
-                        '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-preset', 'medium',
-                        '-crf', '18', '-pix_fmt', 'yuv420p', str(encoded),
+                        '-i', 'pipe:0', '-an', *clip.encoder(), '-pix_fmt', 'yuv420p', str(encoded),
                     ]
                     encoder = subprocess.Popen(encode_command, stdin=subprocess.PIPE,
                                                stdout=subprocess.DEVNULL, stderr=encode_errors,
@@ -198,7 +207,7 @@ class VideoProcessor:
                 duration = float(Fraction(processed, 1) / Fraction(rate))
                 mux_command = [
                     'ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(encoded),
-                    '-i', str(source), '-map', '0:v:0', '-map', '1:a?', '-map', '1:s?',
+                    *clip.seek(), '-i', str(source), '-map', '0:v:0', '-map', '1:a?', '-map', '1:s?',
                     '-map_metadata', '1', '-c', 'copy', '-t', f'{duration:.9f}',
                     '-metadata:s:v:0', 'rotate=0', str(muxed),
                 ]
@@ -207,6 +216,7 @@ class VideoProcessor:
                     raise RuntimeError('Muxing failed: ' + result.stderr.decode('utf-8', errors='replace')[-8000:])
                 if not muxed.exists() or muxed.stat().st_size == 0:
                     raise RuntimeError('FFmpeg produced an empty output')
+                self._report_progress(.99, 'Finishing video')
                 os.replace(muxed, destination)
             self._report_progress(1.0, 'Video processing complete!')
             return True
@@ -276,7 +286,7 @@ def _frame_batches(stream, frame_bytes, batch_size):
         yield batch
 
 
-def _process_frame_image(image, ditherer, method=None, max_size=64, multiplier=None, neural=None, snapper_plan=None):
+def _process_frame_image(image, ditherer, method=None, max_size=64, multiplier=None, neural=None, snapper_plan=None, animation=False):
     if method == PixelizeMethod.SNAPPER.value:
         if snapper_plan is None:
             raise ValueError('Video Snapper requires a clip plan')
@@ -287,6 +297,10 @@ def _process_frame_image(image, ditherer, method=None, max_size=64, multiplier=N
         image = pixelize_regular(image, max_size)
     if ditherer is not None:
         image = ditherer.apply_dithering(image)
+    if animation:
+        if multiplier:
+            image = image.resize((image.width * multiplier, image.height * multiplier), Image.Resampling.NEAREST)
+        return image
     if method == PixelizeMethod.SNAPPER.value:
         if multiplier:
             image = image.resize((image.width * multiplier, image.height * multiplier), Image.Resampling.NEAREST)

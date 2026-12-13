@@ -20,6 +20,22 @@ from .modal import Dialog
 from .widgets import Btn, Label
 
 
+def recipe_summary(job):
+    req = request_for(job)
+    pix, resize = job['pixelization'], job['final_resize']
+    size = (
+        f'{pix["method"].capitalize()} · {pix["max_size"]} px' if pix['enabled'] else 'Original size'
+    )
+    mode = title(req.mode)
+    if 'size' in req.parameters:
+        mode += ' · ' + str(req.parameters['size']).replace('x', '×')
+    palette = 'Embedded' if req.palette else req.palette_name
+    count = len(req.palette) if req.palette else req.count
+    colors = f'{palette} · {count} colors' + (' · Gamma on' if req.gamma else '')
+    scale = resize['multiplier'] if resize['enabled'] else 1
+    return size, mode, colors, f'{scale}×'
+
+
 class Workflow:
     def open_presets(self):
         Presets(self)
@@ -166,8 +182,10 @@ class Presets(Dialog):
             width=120,
             command=lambda: self.run(self.apply),
         )
+        self.batch_btn = Btn(self.footer, 'Batch…', width=85, command=self.batch)
         self.add_actions(
-            Btn(self.footer, 'Close', variant='subtle', width=68, command=self.close), self.apply_btn
+            Btn(self.footer, 'Close', variant='subtle', width=60, command=self.close),
+            self.batch_btn, self.apply_btn
         )
         self.refresh(next(iter(self.builtins)))
         self._show_staged()
@@ -234,18 +252,7 @@ class Presets(Dialog):
     def describe(self, name):
         job = normalize(self.options[name])
         req = request_for(job)
-        pix, resize = job['pixelization'], job['final_resize']
-        size = (
-            f'{pix["method"].capitalize()} · {pix["max_size"]} px' if pix['enabled'] else 'Original size'
-        )
-        mode = title(req.mode)
-        if 'size' in req.parameters:
-            mode += ' · ' + str(req.parameters['size']).replace('x', '×')
-        palette = 'Embedded' if req.palette else req.palette_name
-        count = len(req.palette) if req.palette else req.count
-        colors = f'{palette} · {count} colors' + (' · Gamma on' if req.gamma else '')
-        scale = resize['multiplier'] if resize['enabled'] else 1
-        for label, text in zip(self.values, (size, mode, colors, f'{scale}×')):
+        for label, text in zip(self.values, recipe_summary(job)):
             label.configure(text=text)
         source = self.app.current_image
         if source is not None:
@@ -253,7 +260,7 @@ class Presets(Dialog):
         self.status.configure(
             text='Dithering preview · scaled down'
             if source is not None
-            else 'Sample preview · Open an image or video to apply a preset.'
+            else 'Sample preview · Choose Batch to process files or open an image to apply.'
         )
 
         def compute():
@@ -352,6 +359,10 @@ class Presets(Dialog):
         if path:
             write_json_atomic(path, normalize(self.options[self.selected]))
             self.status.configure(text='Recipe exported')
+
+    def batch(self):
+        self.close()
+        self.app.open_batch(self.selected)
 
     def apply(self):
         if self.app.apply_recipe(self.options[self.selected]):

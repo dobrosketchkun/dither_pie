@@ -304,6 +304,71 @@ class ModernGUITests(unittest.TestCase):
             transfer.assert_called_once()
             dialog.close()
 
+    def test_batch_direct_saved_preset_and_explicit_start(self):
+        from ditherpie.recipes import starters
+        from ui.modern.batch import Batch
+        from ui.modern.workflow import Presets
+        app = self.app
+        saved = starters()['Game Boy DMG']
+        saved['pixelization']['max_size'] = 32
+        app.config.set('presets', value={'Mine': saved})
+        presets = Presets(app)
+        presets.select('Mine')
+        presets.batch_btn.invoke()
+        dialog = next(w for w in app.winfo_children() if isinstance(w, Batch))
+        self.addCleanup(dialog.close)
+        self.assertEqual(dialog.choice.get(), 'Saved · Mine')
+        self.assertEqual(dialog.values[0].cget('text'), 'Regular · 32 px')
+        self.assertEqual(dialog.start_btn.cget('state'), 'disabled')
+        source = self.root / 'input.png'
+        Image.new('RGB', (20, 10), 'red').save(source)
+        with patch('tkinter.filedialog.askopenfilenames', return_value=[str(source)]):
+            dialog.add_files()
+            dialog.add_files()
+        self.assertEqual(dialog.paths, [source])
+        with patch('tkinter.filedialog.askdirectory', return_value=str(self.root)):
+            dialog.choose_destination()
+        self.pump()
+        output = self.root / 'input_dithered.png'
+        self.assertFalse(output.exists())
+        self.assertEqual(dialog.start_btn.cget('state'), 'normal')
+        dialog.start_btn.invoke()
+        self.assertEqual(dialog.start_btn.cget('state'), 'disabled')
+        until = time.monotonic() + 20
+        while dialog.jobs.busy:
+            self.assertLess(time.monotonic(), until)
+            self.pump()
+        self.assertFalse(dialog.failures)
+        with Image.open(output) as result:
+            self.assertEqual(result.size, (64, 32))
+        self.assertIsNone(app.current_image)
+        dialog.files.selection_set(0)
+        dialog.remove()
+        self.assertEqual(dialog.paths, [])
+
+    def test_batch_folder_review_and_settings_switch(self):
+        app = self.app
+        batch = app.open_batch()
+        self.addCleanup(batch.close)
+        self.assertEqual(batch.choice.get(), 'Current settings')
+        batch.choice.set('Built-in · PC-98')
+        folder = self.root / 'inputs'
+        folder.mkdir()
+        Image.new('RGB', (12, 12), 'red').save(folder / 'photo.jpg')
+        with patch('tkinter.filedialog.askdirectory', return_value=str(folder)):
+            batch.add_folder()
+            until = time.monotonic() + 10
+            while batch.jobs.busy:
+                self.assertLess(time.monotonic(), until)
+                self.pump()
+        self.assertEqual(batch.paths, [folder / 'photo.jpg'])
+        self.assertEqual(batch.recipe['dithering']['parameters']['size'], '2x2')
+        batch.format.set('TIFF')
+        batch.suffix_text.set('_test')
+        self.assertEqual(batch.example.cget('text'), 'photo_test.tiff')
+        self.assertFalse(batch.jobs.busy)
+        self.assertIsNone(app.current_image)
+
     def test_preset_preview_switching_and_sample(self):
         from ui.modern.workflow import Presets
         dialog = Presets(self.app)

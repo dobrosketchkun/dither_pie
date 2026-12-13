@@ -225,13 +225,15 @@ def setup_palette_from_config(palette_config: Dict[str, Any], source_image: Imag
 
 # ==================== Image Processing ====================
 
-def process_single_image(config: Dict[str, Any]) -> bool:
+def process_single_image(config: Dict[str, Any], *, batch=False) -> bool:
     """
     Process a single image with pixelization and dithering.
     
     Args:
         config: Validated configuration dictionary
-        
+        batch: Desktop queue mode. Report per-file errors, reject animations,
+            preserve WebP colors and never replace existing outputs.
+
     Returns:
         True if successful, False otherwise
     """
@@ -247,6 +249,8 @@ def process_single_image(config: Dict[str, Any]) -> bool:
         # Load image. Only images with genuinely non-opaque pixels are kept as
         # RGBA; a fully-opaque RGBA PNG becomes RGB exactly as before.
         with Image.open(input_path) as loaded:
+            if batch and getattr(loaded, 'is_animated', False):
+                raise ValueError('Animated or multi-page input. Choose a still image.')
             image_has_alpha = has_actual_transparency(loaded)
             image = loaded.convert('RGBA' if image_has_alpha else 'RGB')
         original_size = image.size
@@ -279,6 +283,8 @@ def process_single_image(config: Dict[str, Any]) -> bool:
                 # rather than silently flattening, matching the GUI which
                 # disables the button outright.
                 if image_has_alpha:
+                    if batch:
+                        raise ValueError('Neural pixelization requires an opaque image.')
                     logger.error(
                         f"Neural pixelization cannot preserve transparency, and "
                         f"'{input_path.name}' has non-opaque pixels. "
@@ -328,7 +334,11 @@ def process_single_image(config: Dict[str, Any]) -> bool:
             logger.error(problem)
             return False
         logger.info(f"Saving to: [cyan]{output_path}[/]")
-        save_image_atomic(processed_image, output_path)
+        if batch:
+            options = {'lossless': True} if output_path.suffix.lower() == '.webp' else {}
+            save_image_atomic(processed_image, output_path, overwrite=False, **options)
+        else:
+            save_image_atomic(processed_image, output_path)
         
         # Get file size
         file_size = output_path.stat().st_size
@@ -342,6 +352,8 @@ def process_single_image(config: Dict[str, Any]) -> bool:
         raise  # Re-raise to stop execution
         
     except Exception as e:
+        if batch:
+            raise
         logger.error(f"Failed to process image: {e}", exc_info=True)
         return False
 

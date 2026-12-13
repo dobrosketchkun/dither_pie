@@ -14,6 +14,10 @@
 
 ## Changes
 
+- Start a still-image batch directly from a saved or built-in preset. Review
+  files, settings, destination and naming before starting. Output options
+  include PNG, lossless WebP and TIFF.
+
 - Open images and videos directly from the empty canvas.
 - The gallery finishes its layout before appearing and renders only the
   algorithms on screen. Draft sheets still include all requested modes.

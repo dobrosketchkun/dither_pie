@@ -46,13 +46,20 @@ __all__ = [
 ]
 
 
-def save_image_atomic(image: Image.Image, destination):
+def save_image_atomic(image: Image.Image, destination, *, overwrite=True, **options):
     """Encode alongside the target so failed saves leave existing files intact."""
     destination = Path(destination)
     with tempfile.TemporaryDirectory(dir=destination.parent, prefix='dither_') as folder:
         staged = Path(folder) / destination.name
-        image.save(staged)
-        os.replace(staged, destination)
+        image.save(staged, **options)
+        if overwrite:
+            os.replace(staged, destination)
+        elif os.name == 'nt':
+            # On Windows rename fails if the destination already exists.
+            os.rename(staged, destination)
+        else:
+            # Link publishes a complete image and fails atomically on collisions.
+            os.link(staged, destination)
 
 
 def _validate_palettes(palettes):

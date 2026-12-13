@@ -36,7 +36,7 @@ class CommandPalette(Modal):
         self.commands = [
             ('Edit or lock colors', app.open_swatches),
             ('Processing history', lambda: Versions(app)), ('Algorithm gallery', lambda: ModeGallery(app)),
-            ('Processing presets', app.open_presets),
+            ('Processing presets', app.open_presets), ('Batch images', app.open_batch),
             ('Open image', app.load_image), ('Open video', app.load_video),
             ('Paste image', app.paste_image), ('Copy active image', app.copy_image),
             ('Random video frame', app.load_random_frame), ('Pixelize', app._on_pixelize_regular),

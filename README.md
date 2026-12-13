@@ -30,8 +30,9 @@ clustered, structure (edge-sensitive) and temporal (frame-varying thresholds).
 Temporal strength zero keeps a fixed pattern. Other algorithms retain their
 original color handling.
 
-**Export → Batch images** uses the current recipe to write PNGs with a
-suffix. It checks for name collisions, reports failures and can stop between images.
+**Export → Batch images** processes still images with a built-in preset, a saved
+preset or the current settings. See [Batch images](#batch-images).
+
 - **Bayer** - Ordered dithering with configurable matrix size (2x2, 4x4, 8x8, 16x16)
 - **Error Diffusion** - 8 classic algorithms in one: Floyd-Steinberg, JJN, Stucki, Burkes, Atkinson, Sierra (3 variants)
 - **Ostromoukhov** - Adaptive error diffusion with variable coefficients
@@ -182,6 +183,25 @@ Use `python dither_pie.py recipe.json input.png` to reuse it in the CLI.
 Generated palettes adapt to the source. Custom colors travel inside the file.
 For manual edits or Snapper, copy the Pixelized view and paste as a new source
 before saving a recipe.
+
+### Batch images
+
+1. Open **Source → Processing presets**, select a preset and click **Batch…**.
+   You can do this without opening an image. Alternatively, open **Export →
+   Batch images** to use your current settings or select a preset there.
+2. Click **Add files** or **Add folder**. Folder scans include supported still
+   images in that folder only. Add more files or folders as needed. Select rows
+   and press **Delete** to remove them from the queue.
+3. Review the processing settings, choose an output folder and set the suffix
+   and format. The default turns `scene.jpg` into `scene_dithered.png`.
+   Lossless WebP and TIFF are also available.
+4. Click **Start batch**. Dither Pie checks for filename conflicts before
+   writing. Existing files are protected. **Stop** finishes the current image.
+   Select a failed row to see the error.
+
+The batch uses one set of settings for all files. Generated palettes adapt to
+each image. Choose a preset with embedded colors for a consistent palette.
+Animations and multi-page files are excluded from still-image processing.
 
 ### Palette studio
 

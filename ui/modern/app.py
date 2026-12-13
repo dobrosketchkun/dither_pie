@@ -334,6 +334,9 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self._build_parameters()
         self._request_preview()
 
+    def open_batch(self, preset=None):
+        return Batch(self, preset)
+
     def _build_export(self):
         body = self._card(4, 'Output size', 'arrow_ur')
         toggle = Toggle(body, 'Integer upscale', 'Nearest-neighbor; preserves pixel edges.',
@@ -347,7 +350,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.resize_preview_label.grid(row=3, column=0, sticky='w')
         self.btn_save = self._button(body, 'Save image', self.save_image, 'save')
         self._button(body, 'Copy active image  Ctrl+C', self.copy_image)
-        self._button(body, 'Batch images…', lambda: Batch(self))
+        self._button(body, 'Batch images…', self.open_batch)
         body = self._card(4, 'Video', 'video')
         self.workers = self._number(body, 'Worker processes', 1, 16,
             self.config.get('modern_gui', 'video_workers', default=4), 1, (1, None))

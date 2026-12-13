@@ -105,7 +105,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.protocol('WM_DELETE_WINDOW', self._on_closing)
         self._update_dither_settings_button_state()
         self.title('Dither Pie')
-        self.minsize(1080, 700)
+        self._fit_minimum(winchrome.work_area(self))
         self.configure(fg_color=T.c('bg'))
         self.bind('<Configure>', self._catch_system_maximize, add='+')
         self._bind_shortcuts()

@@ -13,6 +13,14 @@ python -X utf8 dither_pie.py --help
 python dither_pie.py --example-config
 ```
 
+Run `python -X utf8 tools/ci_tests.py` to reproduce the CI groups locally.
+Both suites run even if the first fails. Reports are written under
+`__temp__/ci-reports/`. GitHub Actions adds a summary per OS and uploads a
+14-day diagnostic artifact on test failure with the combined log, FFmpeg
+versions, tracebacks and, when available, screenshots of failing GUI tests.
+Window capture runs only on GitHub-hosted runners. New pushes cancel older
+test runs for the same branch. Manual Windows packaging stays separate.
+
 Install `requirements.txt` for the standard runtime, including PyTorch and
 torchvision. Use `requirements-core.txt` for a lightweight environment.
 Run `python dither_pie.py --download-models` for real neural inference.

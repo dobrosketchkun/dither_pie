@@ -144,6 +144,9 @@ class Pane:
             tile = self.image.resize(size, Image.Resampling.NEAREST, box=box)
         else:
             period = tuple(max(1, round(d * g.zoom / g.repeats)) for d in self.dimensions())
+            # In Fit, rounding a tile up can clip the last repeat by a pixel or two.
+            if g.zoom == 1 and not g.pixel_scale:
+                period = tuple(max(1, min(p, limit // g.repeats)) for p, limit in zip(period, area))
             width, height = (p * g.repeats for p in period)
             size = min(area[0], width), min(area[1], height)
             origin = (area[0] - size[0]) // 2, (area[1] - size[1]) // 2

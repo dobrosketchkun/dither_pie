@@ -26,6 +26,23 @@ class FailsAfterFirstFrame:
 
 
 class RawFrameTests(unittest.TestCase):
+    def test_staging_retries_only_transient_windows_sharing_errors(self):
+        locked = PermissionError('locked')
+        locked.winerror = 32
+        with patch.object(video_processor.tempfile, 'TemporaryDirectory') as temp, \
+             patch.object(video_processor.time, 'sleep') as sleep:
+            cleanup = temp.return_value.cleanup
+            cleanup.side_effect = [locked, None]
+            with self.assertRaisesRegex(ValueError, 'worker failure'):
+                with video_processor._video_staging('.'):
+                    raise ValueError('worker failure')
+            self.assertEqual(cleanup.call_count, 2)
+            cleanup.side_effect = PermissionError('denied')
+            with self.assertRaisesRegex(PermissionError, 'denied'):
+                with video_processor._video_staging('.'):
+                    pass
+            sleep.assert_called_once()
+
     def test_truncated_frame_is_not_silently_dropped(self):
         with self.assertRaisesRegex(ValueError, 'Truncated'):
             _read_frame(io.BytesIO(b'12345'), 6)
@@ -48,6 +65,10 @@ class RawFrameTests(unittest.TestCase):
 class VideoStreamingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        options = subprocess.check_output(
+            ['ffmpeg', '-hide_banner', '-h', 'full'], stderr=subprocess.STDOUT, timeout=30)
+        cls.vfr = ['-fps_mode', 'vfr'] if b'-fps_mode' in options else ['-vsync', 'vfr']
+        cls.display_rotation = b'-display_rotation' in options
         cls.temporary = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temporary.name)
         cls.source = cls.root / 'source.mp4'
@@ -57,7 +78,7 @@ class VideoStreamingTests(unittest.TestCase):
             '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
             '-shortest', str(cls.source),
-        ], capture_output=True, check=True, timeout=30)
+        ], check=True, timeout=30)
 
     @classmethod
     def tearDownClass(cls):
@@ -127,7 +148,7 @@ class VideoStreamingTests(unittest.TestCase):
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'lavfi',
                         '-i', 'testsrc2=size=32x24:rate=24000/1001', '-frames:v', '5',
                         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(source)],
-                       capture_output=True, check=True, timeout=30)
+                       check=True, timeout=30)
         self.assertTrue(VideoProcessor(num_workers=1).process_video_streaming(str(source), str(output), None))
         video = self.probe(output)[0]
         self.assertEqual(video['avg_frame_rate'], '24000/1001')
@@ -149,7 +170,7 @@ class VideoStreamingTests(unittest.TestCase):
         source, output = self.root / 'captions.mkv', self.root / 'captions_out.mkv'
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(self.source),
                         '-i', str(subtitles), '-map', '0', '-map', '1', '-c', 'copy', str(source)],
-                       capture_output=True, check=True, timeout=30)
+                       check=True, timeout=30)
         self.assertTrue(VideoProcessor(num_workers=1).process_video_streaming(str(source), str(output), None))
         streams = self.probe(output)
         self.assertTrue(any(s['codec_type'] == 'subtitle' and s['codec_name'] == 'subrip' for s in streams))
@@ -158,7 +179,7 @@ class VideoStreamingTests(unittest.TestCase):
         source, output = self.root / 'odd.mkv', self.root / 'odd_out.mp4'
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'lavfi',
                         '-i', 'testsrc=size=31x23:rate=12', '-frames:v', '2',
-                        '-c:v', 'ffv1', str(source)], capture_output=True, check=True, timeout=30)
+                        '-c:v', 'ffv1', str(source)], check=True, timeout=30)
         self.assertTrue(VideoProcessor(num_workers=1).process_video_streaming(str(source), str(output), None))
         video = self.probe(output)[0]
         self.assertEqual((video['width'], video['height']), (32, 24))
@@ -166,10 +187,14 @@ class VideoStreamingTests(unittest.TestCase):
 
     def test_rotated_input_has_correct_output_orientation(self):
         source, output = self.root / 'rotated.mp4', self.root / 'rotated_out.mp4'
-        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(self.source),
-                        '-c', 'copy', '-metadata:s:v:0', 'rotate=90', str(source)],
-                       capture_output=True, check=True, timeout=30)
+        rotation = ['-display_rotation', '90'] if self.display_rotation else []
+        metadata = [] if self.display_rotation else ['-metadata:s:v:0', 'rotate=90']
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', *rotation,
+                        '-i', str(self.source), '-c', 'copy', *metadata, str(source)],
+                       check=True, timeout=30)
         processor = VideoProcessor(num_workers=1)
+        rotated = processor.get_video_info(str(source))
+        self.assertEqual((rotated['width'], rotated['height']), (24, 32), 'Invalid rotation fixture')
         self.assertTrue(processor.process_video_streaming(str(source), str(output), None))
         info = processor.get_video_info(str(output))
         self.assertEqual((info['width'], info['height']), (24, 32))
@@ -179,9 +204,9 @@ class VideoStreamingTests(unittest.TestCase):
     def test_variable_rate_input_is_resampled_without_duration_drift(self):
         source, output = self.root / 'variable.mp4', self.root / 'variable_out.mp4'
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(self.source),
-                        '-vf', "select='lt(n,6)+gte(n,6)*not(mod(n,2))'", '-vsync', 'vfr',
+                        '-vf', "select='lt(n,6)+gte(n,6)*not(mod(n,2))'", *self.vfr,
                         '-an', '-c:v', 'libx264', '-bf', '0', str(source)],
-                       capture_output=True, check=True, timeout=30)
+                       check=True, timeout=30)
         processor = VideoProcessor(num_workers=1)
         original = processor.get_video_info(str(source))
         self.assertTrue(processor.process_video_streaming(str(source), str(output), None))
@@ -194,14 +219,17 @@ class VideoStreamingTests(unittest.TestCase):
         # combination. Read to decoder EOF rather than limiting by that estimate.
         source, output = self.root / 'reordered.mp4', self.root / 'reordered_out.mp4'
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(self.source),
-                        '-vf', "select='lt(n,6)+gte(n,6)*not(mod(n,2))'", '-vsync', 'vfr',
+                        '-vf', "select='lt(n,6)+gte(n,6)*not(mod(n,2))'", *self.vfr,
                         '-an', '-c:v', 'libx264', str(source)],
-                       capture_output=True, check=True, timeout=30)
+                       check=True, timeout=30)
         frames = json.loads(subprocess.check_output([
             'ffprobe', '-v', 'error', '-show_frames', '-select_streams', 'v:0',
-            '-show_entries', 'frame=best_effort_timestamp_time,pkt_duration_time',
+            '-show_entries', 'frame=best_effort_timestamp_time,duration_time,pkt_duration_time',
             '-of', 'json', str(source)], timeout=30))['frames']
-        end_time = max(float(f['best_effort_timestamp_time']) + float(f['pkt_duration_time']) for f in frames)
+        end_time = max(
+            float(f['best_effort_timestamp_time']) + float(f.get('duration_time') or f['pkt_duration_time'])
+            for f in frames
+        )
         processor = VideoProcessor(num_workers=1)
         self.assertTrue(processor.process_video_streaming(str(source), str(output), None))
         result = processor.get_video_info(str(output))

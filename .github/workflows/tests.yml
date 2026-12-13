@@ -1,5 +1,8 @@
 name: Desktop and processing tests
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:
@@ -10,8 +13,8 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -21,17 +24,39 @@ jobs:
         run: brew install ffmpeg
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
-      - run: python -m pip install -r requirements.txt
-      - if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -X utf8 -m unittest discover -s tests -v
-      - if: runner.os != 'Linux'
-        run: python -X utf8 -m unittest discover -s tests -v
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run processing and desktop suites
+        shell: bash
+        env:
+          DITHERPIE_RUNNER: ${{ runner.environment }}
+        run: |
+          set -eo pipefail
+          mkdir -p __temp__/ci-reports
+          {
+            python --version
+            ffmpeg -version
+            ffprobe -version
+            display=()
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              display=(xvfb-run -a -s "-screen 0 1920x1080x24")
+            fi
+            "${display[@]}" python -X utf8 tools/ci_tests.py
+          } 2>&1 | tee __temp__/ci-reports/run.log
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ matrix.os }}
+          path: __temp__/ci-reports/
+          if-no-files-found: ignore
+          retention-days: 14
       - if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         run: |
           python -m pip install pyinstaller
           python tools/build_windows.py
       - if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DitherPie-Windows
           path: |

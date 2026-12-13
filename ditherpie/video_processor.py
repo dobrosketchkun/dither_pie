@@ -1,6 +1,6 @@
 """Bounded video decoding, frame processing, encoding, and audio/subtitle muxing."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from fractions import Fraction
 import json
 import math
@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 from typing import Optional, Callable, Tuple
 
 from PIL import Image
@@ -115,7 +116,7 @@ class VideoProcessor:
                 return export(source, destination, info, clip, render, self._report_progress)
             self._report_progress(0.0, 'Starting streaming video processing...')
 
-            with tempfile.TemporaryDirectory(prefix='dither_', dir=destination.parent) as directory:
+            with _video_staging(destination.parent) as directory:
                 stage = Path(directory)
                 encoded = stage / 'video.mp4'
                 muxed = stage / ('result' + (destination.suffix or '.mp4'))
@@ -235,6 +236,24 @@ class VideoProcessor:
             self._report_progress(1.0, f'Error: {error}')
             print(f'Video processing error: {error}', file=sys.stderr)
             return False
+
+
+@contextmanager
+def _video_staging(parent):
+    directory = tempfile.TemporaryDirectory(prefix='dither_', dir=parent)
+    try:
+        yield directory.name
+    finally:
+        # Windows can briefly retain a sharing lock even after FFmpeg exits.
+        # Keep cleanup outside the process stack and surface persistent errors.
+        for delay in (0.05, 0.1, 0.2, 0.4, 0.8, None):
+            try:
+                directory.cleanup()
+                break
+            except PermissionError as error:
+                if getattr(error, 'winerror', None) != 32 or delay is None:
+                    raise
+                time.sleep(delay)
 
 
 def _process_options():

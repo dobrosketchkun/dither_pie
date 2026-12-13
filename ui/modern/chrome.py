@@ -222,6 +222,17 @@ class WindowChrome:
         else:
             self._maximize_window()
 
+    def _fit_minimum(self, area):
+        if not area:
+            self.minsize(1080, 700)
+            return
+        _, _, w, h = area
+        # Tk enforces client minimums even on SetWindowPos. Reserve room
+        # for the frame on small monitors, including scaled desktops.
+        scale = self._get_window_scaling()
+        self.minsize(min(1080, max(1, int(w / scale) - 32)),
+                     min(700, max(1, int(h / scale) - 48)))
+
     def _maximize_window(self):
         area = winchrome.work_area(self)
         if not area:
@@ -232,6 +243,7 @@ class WindowChrome:
             self._normal_geometry = self.geometry()
             self._normal_rect = winchrome.window_rect(self)
         x, y, w, h = area
+        self._fit_minimum(area)
         # Driven by hand: a caption-less window maximized by Windows would
         # take the whole monitor and hide the taskbar.
         self._maximized = True

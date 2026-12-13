@@ -558,6 +558,19 @@ class ModernGUITests(unittest.TestCase):
         return image
 
     @unittest.skipUnless(sys.platform == 'win32', 'Windows custom chrome')
+    def test_maximize_on_small_secondary_work_area(self):
+        from ui.modern import winchrome
+        app = self.app
+        normal = winchrome.window_rect(app)
+        with patch.object(winchrome, 'work_area', return_value=(0, 0, 1024, 720)):
+            app.toggle_maximize()
+            self.pump()
+            self.assertEqual(winchrome.window_rect(app), (0, 0, 1024, 720))
+            app.toggle_maximize()
+            self.pump()
+            self.assertEqual(winchrome.window_rect(app), normal)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows custom title bar')
     def test_titlebar_double_click_maximizes_and_restores_once(self):
         from ui.modern.chrome import drag_targets
         from ui.modern import winchrome
@@ -1037,6 +1050,11 @@ class ModernGUITests(unittest.TestCase):
         for pane in (a, b):
             self.assertTrue(pane.canvas.find_withtag('tile-guide'))
             self.assertEqual(pane.photo.width() % 5, 0)
+        # Five rounded-up tiles would occupy 505 pixels and clip the last column.
+        with patch.object(a.canvas, 'winfo_width', return_value=504), \
+             patch.object(a.canvas, 'winfo_height', return_value=1000):
+            a.draw()
+            self.assertEqual(a.photo.width(), 500)
         gallery.magnify(3, a)
         gallery.move(.6, .6, a)
         self.pump()

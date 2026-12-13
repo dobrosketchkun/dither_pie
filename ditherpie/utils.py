@@ -20,6 +20,7 @@ from ditherpie.dithering_lib import (
 )
 
 __all__ = [
+    'publish_new',
     # Functions
     'load_palettes_from_file',
     'save_palettes_to_file',
@@ -54,12 +55,16 @@ def save_image_atomic(image: Image.Image, destination, *, overwrite=True, **opti
         image.save(staged, **options)
         if overwrite:
             os.replace(staged, destination)
-        elif os.name == 'nt':
-            # On Windows rename fails if the destination already exists.
-            os.rename(staged, destination)
         else:
-            # Link publishes a complete image and fails atomically on collisions.
-            os.link(staged, destination)
+            publish_new(staged, destination)
+
+
+def publish_new(staged, destination):
+    """Publish a complete staged file on the same filesystem without replacing anything."""
+    if os.name == 'nt':
+        os.rename(staged, destination)
+    else:
+        os.link(staged, destination)
 
 
 def _validate_palettes(palettes):

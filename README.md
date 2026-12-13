@@ -4,9 +4,10 @@ A Python application for dithering and pixelizing images and videos, with a desk
 
 ## 🎯 Key Features
 
-### Dual Interface Modes
+### Interfaces
 - 🖥️ **GUI Mode**: Interactive interface with live preview and visual palette selection
 - 💻 **CLI Mode**: Batch processing with JSON configs, progress bars, and automation support
+- **[Local MCP server](docs/MCP.md)** for assistant-driven previews, comparisons, image batches and video exports.
 
 ### Image & Video Processing
 - ✅ **Images**
@@ -107,6 +108,12 @@ pip install -r requirements.txt
 The standard install includes PyTorch and torchvision. For a smaller install
 without neural pixelization, use `pip install -r requirements-core.txt` instead.
 The older `requirements-neural.txt` command still works.
+
+### Optional MCP server
+
+Install `requirements-mcp.txt` alongside the desktop dependencies. Connect an
+MCP client over stdio to compare recipes, inspect previews and export selected
+media. See the [setup guide and tool examples](docs/MCP.md).
 
 ### Neural models
 

@@ -16,7 +16,7 @@ from ditherpie.utils import save_image_atomic
 from . import theme as T, winchrome
 from .modal import Dialog
 from .tiling import TileControl, outline_tile, repeat_region
-from .variations import sheet
+from ditherpie.comparison import sheet
 from .widgets import Btn, Label, Segmented, make_menu
 
 

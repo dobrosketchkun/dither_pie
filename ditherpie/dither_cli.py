@@ -7,6 +7,7 @@ with dithering effects. Uses Rich for beautiful terminal output.
 """
 
 import sys
+from contextlib import nullcontext
 import logging
 import argparse
 import json
@@ -360,13 +361,14 @@ def process_single_image(config: Dict[str, Any], *, batch=False) -> bool:
 
 # ==================== Video Processing ====================
 
-def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[NeuralPixelizer] = None) -> bool:
+def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[NeuralPixelizer] = None, *, progress=None) -> bool:
     """
     Process a single video with pixelization and dithering.
 
     Args:
         config: Validated configuration dictionary
         neural_pixelizer: Optional pre-loaded neural pixelizer (for batch processing)
+        progress: Optional (fraction, message) callback instead of console output.
 
     Returns:
         True if successful, False otherwise
@@ -439,8 +441,8 @@ def process_single_video(config: Dict[str, Any], neural_pixelizer: Optional[Neur
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Progress callback
-        progress_callback = CLIProgressCallback()
-        video_processor = VideoProcessor(progress_callback=lambda f, m: progress_callback.update(f, m))
+        progress_callback = CLIProgressCallback() if progress is None else nullcontext()
+        video_processor = VideoProcessor(progress_callback=progress if progress is not None else progress_callback.update)
 
         # Process video
         logger.info("Processing video frames...")

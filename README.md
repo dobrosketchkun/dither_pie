@@ -194,6 +194,21 @@ These use source frame times rounded to milliseconds. GIF input also
 supports GIF export. The animated WebP/APNG paths limit raw frames to
 256 MiB. Use a shorter clip or a sequence for larger jobs.
 
+### Tile preview
+
+Press **T** or click **Tile** in the main viewer or algorithm gallery to
+see a 3×3 repeat. Use the arrow beside the button to choose 2×2, 3×3 or
+5×5 and turn **Outline one tile** on or off. The outline marks the center
+tile, or the upper-left tile in a 2×2 layout.
+
+Zoom in and pan across an edge to check the seam. **1:1** shows actual
+pixels and **Fit** shows the whole repeat. In the gallery, all panes share
+the layout, zoom and pan. In the main viewer, **C** compares both sides
+of the split with the same repeats. Press **T** again to return to one image.
+
+Tiling only affects the preview. Processing, copying, saving and contact
+sheets still use the individual images.
+
 ### Comparing looks
 
 **Dither → Browse algorithms** opens two synchronized previews. Choose

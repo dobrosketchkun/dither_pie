@@ -853,6 +853,79 @@ class ModernGUITests(unittest.TestCase):
         self.assertAlmostEqual(viewer.zoom, 92)
         self.pump()
 
+    def test_tile_preview_views_comparison_and_export(self):
+        from PIL import ImageTk
+        app = self.app
+        self.load()
+        viewer = app.image_viewer
+        app.tile_control.button.invoke()
+        self.assertEqual(viewer.repeats, 3)
+        viewer.actual_size()
+        self.pump()
+        self.assertEqual((viewer._photo.width(), viewer._photo.height()), (72, 48))
+        self.assertFalse(viewer.find_withtag('tile-guide'))
+        app.pixelized_image = Image.new('RGB', (12, 8), 'blue')
+        app.show_view('Pixelized')
+        app.dithered_image = Image.new('RGB', (12, 8), 'white')
+        app.show_view('Dithered')
+        app.toggle_compare()
+        app.tile_control.menu.invoke(4)
+        self.pump()
+        self.assertTrue(viewer.find_withtag('tile-guide'))
+        result = ImageTk.getimage(viewer._photo)
+        self.assertEqual(result.size, (72, 48))
+        self.assertEqual(result.getpixel((2, 3))[:3], (0, 0, 255))
+        self.assertEqual(result.getpixel((66, 3))[:3], (255, 255, 255))
+        app.final_resize_var.set(False)
+        path = self.root / 'single.png'
+        with patch('tkinter.filedialog.asksaveasfilename', return_value=str(path)):
+            app.save_image()
+        self.finish()
+        with Image.open(path) as output:
+            self.assertEqual(output.size, (12, 8))
+            self.assertEqual(output.tobytes(), app.dithered_image.tobytes())
+        app.tile_control.menu.invoke(0)
+        self.assertEqual(viewer.repeats, 2)
+        x, y, w, h = viewer.geometry_of_image()
+        viewer._wheel(SimpleNamespace(delta=120, x=200, y=170))
+        nx, ny, nw, nh = viewer.geometry_of_image()
+        self.assertAlmostEqual((200-x)/w, (200-nx)/nw)
+        self.assertAlmostEqual((170-y)/h, (170-ny)/nh)
+        viewer.focus_force()
+        self.pump()
+        viewer.event_generate('<Key-t>')
+        self.pump()
+        self.assertEqual(viewer.repeats, 1)
+        self.assertFalse(viewer.find_withtag('tile-guide'))
+
+    def test_tile_gallery_synchronized_views(self):
+        gallery = ModeGallery(self.app)
+        self.addCleanup(gallery.close)
+        self.pump(.25)
+        gallery.tile_control.menu.invoke(2)
+        gallery.tile_control.menu.invoke(4)
+        self.pump(.12)
+        self.assertEqual(gallery.repeats, 5)
+        a, b = gallery.panes
+        for pane in (a, b):
+            self.assertTrue(pane.canvas.find_withtag('tile-guide'))
+            self.assertEqual(pane.photo.width() % 5, 0)
+        gallery.magnify(3, a)
+        gallery.move(.6, .6, a)
+        self.pump()
+        self.assertGreater(gallery.center[0], .5)
+        for pane in (a, b):
+            self.assertLessEqual(pane.photo.width(), pane.canvas.winfo_width())
+            self.assertIs(pane.image, gallery.items[pane.name])
+        gallery.actual_size()
+        self.pump()
+        guide = a.canvas.coords(a.canvas.find_withtag('tile-guide')[0])
+        self.assertEqual(guide[2]-guide[0], a.image.width)
+        gallery.tile_control.toggle()
+        self.pump()
+        self.assertEqual(gallery.repeats, 1)
+        self.assertEqual(gallery.zoom, 1)
+
     def test_comparison_samples_original_detail_and_alpha(self):
         from PIL import ImageTk
         viewer = self.app.image_viewer

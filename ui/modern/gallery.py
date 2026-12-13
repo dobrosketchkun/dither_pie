@@ -15,6 +15,7 @@ from ui.preview_jobs import LatestPreviewJob
 from ditherpie.utils import save_image_atomic
 from . import theme as T, winchrome
 from .modal import Dialog
+from .tiling import TileControl, outline_tile, repeat_region
 from .variations import sheet
 from .widgets import Btn, Label, Segmented, make_menu
 
@@ -138,10 +139,21 @@ class Pane:
                 width=max(1, area[0] - 32),
             )
             return
-        box, size, origin = viewport(self.image.size, area, g.zoom, g.center)
-        tile = self.image.resize(size, Image.Resampling.NEAREST, box=box)
+        if g.repeats == 1:
+            box, size, origin = viewport(self.image.size, area, g.zoom, g.center)
+            tile = self.image.resize(size, Image.Resampling.NEAREST, box=box)
+        else:
+            period = tuple(max(1, round(d * g.zoom / g.repeats)) for d in self.dimensions())
+            width, height = (p * g.repeats for p in period)
+            size = min(area[0], width), min(area[1], height)
+            origin = (area[0] - size[0]) // 2, (area[1] - size[1]) // 2
+            left = max(0, min(width-size[0], round(g.center[0]*width - size[0]/2)))
+            top = max(0, min(height-size[1], round(g.center[1]*height - size[1]/2)))
+            tile = repeat_region(self.image, period, (left, top, left+size[0], top+size[1]))
         self.photo = ImageTk.PhotoImage(tile, master=self.canvas)
         self.canvas.create_image(*origin, anchor='nw', image=self.photo)
+        if g.repeats > 1 and g.tile_guide:
+            outline_tile(self.canvas, (origin[0]-left, origin[1]-top), period, g.repeats)
 
     def dimensions(self):
         w, h = self.image.size
@@ -199,6 +211,7 @@ class ModeGallery(Dialog):
         self.visible = self.names[:2]
         self.zoom, self.center = 1.0, (0.5, 0.5)
         self.pixel_scale = False
+        self.repeats, self.tile_guide = 1, False
         self.jobs = LatestPreviewJob()
         self.timer = self.paint = None
         self.items, self.detail, self.errors = {}, {}, {}
@@ -235,6 +248,9 @@ class ModeGallery(Dialog):
             command=self.resolution,
         )
         self.native.pack(side='left')
+        self.tile_control = TileControl(toolbar, self.set_tiling)
+        self.tile_control.pack(side='left', padx=4)
+        self.bind('<Key-t>', lambda _: self.tile_control.toggle())
         if self.source is None:
             self.native.configure(state='disabled')
         Btn(toolbar, 'Fit', width=50, command=self.fit).pack(side='right')
@@ -379,7 +395,7 @@ class ModeGallery(Dialog):
         if self.pixel_scale:
             pane = self.panes[0]
             image = self.source or self.items[pane.name]
-            self.zoom = max(
+            self.zoom = self.repeats * max(
                 image.width / pane.canvas.winfo_width(), image.height / pane.canvas.winfo_height()
             )
         for pane in self.panes[: len(self.visible)]:
@@ -404,6 +420,13 @@ class ModeGallery(Dialog):
         if pane:
             delta = 1 / old - 1 / self.zoom
             self.move(self.center[0] + delta * anchor[0], self.center[1] + delta * anchor[1], pane)
+
+    def set_tiling(self, repeats, guide):
+        if repeats != self.repeats:
+            self.repeats = repeats
+            self.fit()
+        self.tile_guide = guide
+        self.redraw()
 
     def actual_size(self):
         if self.source is not None:

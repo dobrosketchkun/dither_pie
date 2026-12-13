@@ -9,6 +9,7 @@ from typing import Callable, Optional
 from PIL import Image, ImageTk
 
 from . import theme as T
+from .tiling import outline_tile, repeat_region
 from ui.preview_jobs import LatestPreviewJob
 
 
@@ -49,6 +50,8 @@ class ImageCanvas(tk.Canvas):
         self.compare = False
         self.split = 0.5
         self.show_pixel_grid = True
+        self.repeats = 1
+        self.tile_guide = False
 
         self.zoom = 1.0
         self._zoom_reference_width = None
@@ -103,6 +106,14 @@ class ImageCanvas(tk.Canvas):
         self.compare = on and self.image_b is not None
         self.redraw()
 
+    def set_tiling(self, repeats, guide):
+        changed = repeats != self.repeats
+        self.repeats, self.tile_guide = repeats, guide
+        if changed:
+            self.fit()
+        else:
+            self.redraw()
+
     def fit(self):
         img = self.image_a
         if img is None:
@@ -112,9 +123,11 @@ class ImageCanvas(tk.Canvas):
             # Called before the first <Configure>; retry once laid out.
             self.after(60, self.fit)
             return
-        pad = 48
-        z = min((vw - pad) / img.width, (vh - pad) / img.height)
-        self.zoom = max(0.02, min(z, 24.0))
+        # Keep the edges of the repeat clear of both floating toolbars.
+        vertical_pad = 112 if self.repeats > 1 else 48
+        z = min((vw - 48) / img.width, (vh - vertical_pad) / img.height) / self.repeats
+        minimum = 1 / max(img.size) if self.repeats > 1 else 0.02
+        self.zoom = max(minimum, min(z, 24.0))
         self.off_x = self.off_y = 0.0
         self.redraw()
         self._emit_zoom()
@@ -123,9 +136,9 @@ class ImageCanvas(tk.Canvas):
         """Center the exact source pixel under the pointer at 1:1."""
         if self.image_a is None:
             return
-        x, y, _, _ = self.geometry_of_image()
-        self.off_x = self.image_a.width/2 - (event.x-x)/self.zoom
-        self.off_y = self.image_a.height/2 - (event.y-y)/self.zoom
+        x, y, w, h = self.geometry_of_image()
+        self.off_x = self.image_a.width * self.repeats * (0.5 - (event.x-x)/w)
+        self.off_y = self.image_a.height * self.repeats * (0.5 - (event.y-y)/h)
         self.zoom = 1
         self.redraw()
         self._emit_zoom()
@@ -147,7 +160,8 @@ class ImageCanvas(tk.Canvas):
 
     def _bounded_zoom(self, value):
         scale = (self._zoom_reference_width or self.image_a.width) / self.image_a.width
-        return max(0.02 * scale, min(64.0 * scale, value))
+        minimum = 1 / max(self.image_a.size) if self.repeats > 1 else 0.02 * scale
+        return max(minimum, min(64.0 * scale, value))
 
     # -- painting --------------------------------------------------------
 
@@ -185,6 +199,9 @@ class ImageCanvas(tk.Canvas):
             return None
         vw, vh = max(1, self.winfo_width()), max(1, self.winfo_height())
         dw, dh = img.width * self.zoom, img.height * self.zoom
+        if self.repeats > 1:
+            dw = max(1, round(dw)) * self.repeats
+            dh = max(1, round(dh)) * self.repeats
         ox = (vw - dw) / 2 + self.off_x
         oy = (vh - dh) / 2 + self.off_y
         return ox, oy, dw, dh
@@ -222,19 +239,33 @@ class ImageCanvas(tk.Canvas):
         vw, vh = max(1, self.winfo_width()), max(1, self.winfo_height())
         ox, oy, dw, dh = self.geometry_of_image()
 
-        # Visible window in source pixels.
-        sx0 = max(0.0, (0 - ox) / self.zoom)
-        sy0 = max(0.0, (0 - oy) / self.zoom)
-        sx1 = min(float(img.width), (vw - ox) / self.zoom)
-        sy1 = min(float(img.height), (vh - oy) / self.zoom)
-        if sx1 <= sx0 or sy1 <= sy0:
-            self.delete("all")
-            return
+        repeats = self.repeats
+        if repeats > 1:
+            ox, oy = round(ox), round(oy)
+            period = dw // repeats, dh // repeats
+            left, top = max(0, -ox), max(0, -oy)
+            right, bottom = min(dw, vw-ox), min(dh, vh-oy)
+            tw, th = right-left, bottom-top
+            if tw <= 0 or th <= 0:
+                self.delete("all")
+                return
+            tx, ty = ox + left, oy + top
+        else:
+            # Visible window in source pixels.
+            sx0 = max(0.0, (0 - ox) / self.zoom)
+            sy0 = max(0.0, (0 - oy) / self.zoom)
+            sx1 = min(float(img.width), (vw - ox) / self.zoom)
+            sy1 = min(float(img.height), (vh - oy) / self.zoom)
+            if sx1 <= sx0 or sy1 <= sy0:
+                self.delete("all")
+                return
 
-        cx0, cy0 = int(math.floor(sx0)), int(math.floor(sy0))
-        cx1, cy1 = int(math.ceil(sx1)), int(math.ceil(sy1))
-        tw = max(1, int(round((cx1 - cx0) * self.zoom)))
-        th = max(1, int(round((cy1 - cy0) * self.zoom)))
+            cx0, cy0 = int(math.floor(sx0)), int(math.floor(sy0))
+            cx1, cy1 = int(math.ceil(sx1)), int(math.ceil(sy1))
+            tw = max(1, int(round((cx1 - cx0) * self.zoom)))
+            th = max(1, int(round((cy1 - cy0) * self.zoom)))
+            tx, ty = ox + cx0 * self.zoom, oy + cy0 * self.zoom
+
         other = self.image_b if self.compare else None
         split = self.split
         levels = self._levels
@@ -242,6 +273,8 @@ class ImageCanvas(tk.Canvas):
 
         def render():
             def sample(source, pyramid):
+                if repeats > 1:
+                    return repeat_region(source, period, (left, top, right, bottom), pyramid)
                 region = (cx0 * source.width / img.width, cy0 * source.height / img.height,
                           cx1 * source.width / img.width, cy1 * source.height / img.height)
                 if tw >= region[2]-region[0]:
@@ -254,7 +287,7 @@ class ImageCanvas(tk.Canvas):
                 before = sample(other, levels[1])
                 if 'RGBA' in (tile.mode, before.mode):
                     tile, before = tile.convert('RGBA'), before.convert('RGBA')
-                local = max(0, min(tw, round(int(vw*split) - (ox + cx0 * zoom))))
+                local = max(0, min(tw, round(int(vw*split) - tx)))
                 if local:
                     tile.paste(before.crop((0, 0, local, th)), (0, 0))
             return tile
@@ -267,20 +300,24 @@ class ImageCanvas(tk.Canvas):
                 bg.paste(tile, (0, 0), tile)
                 tile = bg
 
-            tx = ox + cx0 * self.zoom
-            ty = oy + cy0 * self.zoom
             self._photo = ImageTk.PhotoImage(tile)
             self.create_image(tx, ty, image=self._photo, anchor="nw")
 
             self._draw_border(ox, oy, dw, dh)
             if self.show_pixel_grid and self.zoom >= 10:
-                self._draw_pixel_grid(ox, oy, cx0, cy0, cx1, cy1)
+                if repeats > 1:
+                    px, py = period[0] / img.width, period[1] / img.height
+                    self._draw_pixel_grid(ox, oy, int(left/px), int(top/py),
+                                          math.ceil(right/px), math.ceil(bottom/py), px, py)
+                else:
+                    self._draw_pixel_grid(ox, oy, cx0, cy0, cx1, cy1, self.zoom, self.zoom)
+            if repeats > 1 and self.tile_guide:
+                outline_tile(self, (ox, oy), period, repeats)
             if self.compare and self.image_b is not None:
                 self._draw_split(vw, vh)
 
-        zoom = self.zoom
         heavy = any(src is not None and src.width * src.height > 2_000_000
-                    and src.width * (cx1-cx0) / img.width > tw for src in (img, other))
+                    and src.width > dw / repeats for src in (img, other))
         if heavy:
             self._tiles.submit(render, draw, lambda error: self.report_error(error))
             if not self._tile_poll:
@@ -296,15 +333,15 @@ class ImageCanvas(tk.Canvas):
         self.create_rectangle(ox - 1, oy - 1, ox + dw, oy + dh,
                               outline=col, width=1)
 
-    def _draw_pixel_grid(self, ox, oy, cx0, cy0, cx1, cy1):
+    def _draw_pixel_grid(self, ox, oy, cx0, cy0, cx1, cy1, px, py):
         col = T.mix(T.res(T.c("canvas")), "#FFFFFF" if T.is_dark() else "#000000", 0.22)
         for i in range(cx0, cx1 + 1):
-            x = ox + i * self.zoom
-            self.create_line(x, oy + cy0 * self.zoom, x, oy + cy1 * self.zoom,
+            x = ox + i * px
+            self.create_line(x, oy + cy0 * py, x, oy + cy1 * py,
                              fill=col)
         for j in range(cy0, cy1 + 1):
-            y = oy + j * self.zoom
-            self.create_line(ox + cx0 * self.zoom, y, ox + cx1 * self.zoom, y,
+            y = oy + j * py
+            self.create_line(ox + cx0 * px, y, ox + cx1 * px, y,
                              fill=col)
 
     def _draw_split(self, vw, vh):
@@ -424,14 +461,13 @@ class ImageCanvas(tk.Canvas):
         if self.image_a is None:
             return
         # Keep the point under the cursor anchored while zooming.
-        ox, oy, _, _ = self.geometry_of_image()
-        sx = (e.x - ox) / self.zoom
-        sy = (e.y - oy) / self.zoom
+        ox, oy, w, h = self.geometry_of_image()
+        sx, sy = (e.x - ox) / w, (e.y - oy) / h
         factor = 1.15 if e.delta > 0 else 1 / 1.15
         self.zoom = self._bounded_zoom(self.zoom * factor)
         vw, vh = max(1, self.winfo_width()), max(1, self.winfo_height())
-        dw, dh = self.image_a.width * self.zoom, self.image_a.height * self.zoom
-        self.off_x = e.x - sx * self.zoom - (vw - dw) / 2
-        self.off_y = e.y - sy * self.zoom - (vh - dh) / 2
+        _, _, dw, dh = self.geometry_of_image()
+        self.off_x = e.x - sx * dw - (vw - dw) / 2
+        self.off_y = e.y - sy * dh - (vh - dh) / 2
         self.redraw()
         self._emit_zoom()

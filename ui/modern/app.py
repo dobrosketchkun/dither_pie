@@ -24,6 +24,7 @@ from .palette_panel import PalettePanel
 from .preferences import Preferences
 from .dialogs import ModeGallery, CommandPalette
 from .viewer import ImageCanvas
+from .tiling import TileControl
 from .widgets import (Btn, Card, IconBtn, Label, RecentFileButton, Segmented, SliderField,
                       StatusBar, Toggle, make_menu)
 
@@ -388,6 +389,9 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
                   lambda _: self._update_comparison(), width=105).pack(side='left', padx=4)
         IconBtn(controls, 'grid_fine', self.toggle_grid, tooltip='Pixel grid').pack(side='left')
 
+        self.tile_control = TileControl(controls, self.image_viewer.set_tiling)
+        self.tile_control.pack(side='left', padx=(4, 0))
+
     def _create_status_bar(self):
         self.status_bar = StatusBar(self)
         self.status_bar.grid(row=2, column=0, columnspan=3, sticky='ew')
@@ -498,7 +502,10 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.bind('<Control-Tab>', self._next_panel)
         self.bind('<Tab>', self._tab_focus)
         self.bind('<Shift-Tab>', self._tab_focus)
-        for key, callback in [('f', self.image_viewer.fit), ('1', self.image_viewer.actual_size), ('c', self.toggle_compare)]:
+        for key, callback in [
+            ('f', self.image_viewer.fit), ('1', self.image_viewer.actual_size),
+            ('c', self.toggle_compare), ('t', self.tile_control.toggle),
+        ]:
             self.bind(f'<Key-{key}>', lambda event, action=callback:
                       None if isinstance(event.widget, (tk.Entry, tk.Text, tk.Spinbox)) else action())
 

@@ -20,7 +20,9 @@ class Modal(winchrome.StableTitlebar, ctk.CTkToplevel):
         self.bind('<Escape>', lambda _: self.close())
 
     def show(self):
-        self.wait_visibility()
+        if not self.winfo_viewable():
+            self.wait_visibility()
+        winchrome.place_dialog(self)
         self.grab_set()
 
     def close(self):

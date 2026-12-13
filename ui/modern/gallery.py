@@ -187,7 +187,7 @@ class ModeGallery(Dialog):
             self.winfo_screenwidth(),
             self.winfo_screenheight(),
         )
-        scale = self._get_window_scaling()
+        scale = app._get_window_scaling()
         self.geometry(
             '%dx%d'
             % (min(1580, int(self.area[2] * 0.92 / scale)), min(1040, int(self.area[3] * 0.91 / scale)))
@@ -264,14 +264,6 @@ class ModeGallery(Dialog):
         self._show_staged()
         self.opening = False
         self.schedule()
-
-    def _center(self):
-        self.update_idletasks()
-        x, y, w, h = self.area
-        left = x + (w - self.winfo_width()) // 2
-        top = y + (h - self.winfo_height()) // 2
-        if not winchrome.move_window(self, left, top):
-            self.geometry(f'+{max(0, left)}+{max(0, top)}')
 
     def selection(self):
         results = self.detail if self.native.get() else self.items

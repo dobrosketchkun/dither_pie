@@ -4,7 +4,7 @@ from queue import SimpleQueue
 import signal
 import threading
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, simpledialog
 
 import customtkinter as ctk
 
@@ -108,6 +108,9 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.configure(fg_color=T.c('bg'))
         self.bind('<Configure>', self._catch_system_maximize, add='+')
         self._bind_shortcuts()
+        if winchrome.IS_WINDOWS:
+            # Tk's text/number prompts clamp their origin to the primary screen.
+            self.bind_class('Toplevel', '<Map>', self._place_prompt, add='+')
         self._refresh_capabilities()
         self.update_idletasks()
         if winchrome.IS_WINDOWS:
@@ -479,6 +482,11 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         else:
             self.paste_image()
         return 'break'
+
+    @staticmethod
+    def _place_prompt(event):
+        if isinstance(event.widget, simpledialog.Dialog):
+            winchrome.place_dialog(event.widget)
 
     def _bind_shortcuts(self):
         self.bind('<Control-c>', self._clipboard_shortcut)

@@ -3,24 +3,15 @@ import tkinter as tk
 import customtkinter as ctk
 from ui.pixelization_editor import PixelizationEditorBase, PixelizationEditorCanvas
 from . import theme as T, winchrome
-from .modal import Dialog
+from .modal import DialogHeader
 from .widgets import Btn, Card, Label, SliderField
 
 
-class ModernPixelizationEditor(winchrome.StableTitlebar, PixelizationEditorBase):
-    _apply_chrome = Dialog._apply_chrome
-    _drag_press = Dialog._drag_press
-    _drag_motion = Dialog._drag_motion
-    _drag_release = Dialog._drag_release
-
+class ModernPixelizationEditor(DialogHeader, winchrome.StableTitlebar, PixelizationEditorBase):
     def _build_ui(self):
         self.configure(fg_color=T.c('bg'))
         self.minsize(850, 580)
         self._resizable = True
-        # This editor shares Dialog's header handlers without running its constructor.
-        self._maximizable = False
-        self._max_btn = self._restore_rect = None
-        self._drag_from = self._manual_drag = None
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
         self._head = ctk.CTkFrame(self, fg_color='transparent')

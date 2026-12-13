@@ -617,7 +617,6 @@ class PixelizationEditorBase(ctk.CTkToplevel):
             self.attributes("-toolwindow", 0)
         except tk.TclError:
             pass
-        self.after(0, self._apply_chrome)
 
         self.config_mgr = config
         self.source_image = source_image.convert("RGBA")
@@ -647,29 +646,30 @@ class PixelizationEditorBase(ctk.CTkToplevel):
         return self.config_mgr.get("pixelization_editor", key, default=default)
 
     def _load_geometry(self):
-        if not self.config_mgr:
-            self.geometry("1100x700")
-            return
-        w = self.config_mgr.get("pixelization_editor", "dialog_width", default=1100)
-        h = self.config_mgr.get("pixelization_editor", "dialog_height", default=700)
-        x = self.config_mgr.get("pixelization_editor", "dialog_x")
-        y = self.config_mgr.get("pixelization_editor", "dialog_y")
-        if x is not None and y is not None:
-            self.geometry(f"{w}x{h}+{x}+{y}")
-        else:
-            self.geometry(f"{w}x{h}")
+        from .modern import winchrome
+
+        w = self._get_config_value("dialog_width", 1100)
+        h = self._get_config_value("dialog_height", 700)
+        self.geometry(f"{w}x{h}")
+        self.update_idletasks()
+        self._apply_chrome()
+        self.update_idletasks()
+        x = self._get_config_value("dialog_x", None)
+        y = self._get_config_value("dialog_y", None)
+        saved = (x, y) if isinstance(x, int) and isinstance(y, int) else None
+        winchrome.place_dialog(self, saved)
 
     def _save_geometry(self):
         if not self.config_mgr:
             return
-        geom = self.geometry()
-        size_pos = geom.split("+")
-        size = size_pos[0].split("x")
-        self.config_mgr.set("pixelization_editor", "dialog_width", value=int(size[0]))
-        self.config_mgr.set("pixelization_editor", "dialog_height", value=int(size[1]))
-        if len(size_pos) >= 3:
-            self.config_mgr.set("pixelization_editor", "dialog_x", value=int(size_pos[1]))
-            self.config_mgr.set("pixelization_editor", "dialog_y", value=int(size_pos[2]))
+        from .modern import winchrome
+        from .modern.chrome import geometry_size
+
+        width, height = geometry_size(self)
+        rect = winchrome.window_rect(self)
+        x, y = rect[:2] if rect else (self.winfo_x(), self.winfo_y())
+        for field, value in (("width", width), ("height", height), ("x", x), ("y", y)):
+            self.config_mgr.set("pixelization_editor", "dialog_" + field, value=value)
 
     def _apply_target_size(self):
         try:

@@ -292,3 +292,74 @@ def work_area(window):
         return r.left, r.top, r.right - r.left, r.bottom - r.top
     except Exception:
         return None
+
+
+def dialog_bounds(owner, size, area, saved=None):
+    """Fit an outer window rectangle to its owner's monitor in screen pixels."""
+    left, top, right, bottom = owner
+    width, height = size
+    x = (left + right - width) // 2
+    y = (top + bottom - height) // 2
+    if area:
+        ax, ay, aw, ah = area
+        width, height = min(width, aw), min(height, ah)
+        if saved and ax <= saved[0] <= ax + aw - width and ay <= saved[1] <= ay + ah - height:
+            x, y = saved
+        x = max(ax, min(x, ax + aw - width))
+        y = max(ay, min(y, ay + ah - height))
+    return x, y, x + width, y + height
+
+
+def place_dialog(window, saved=None):
+    """Use outer bounds throughout. CTk geometry mixes logical sizes and physical positions."""
+    parent = window.master.winfo_toplevel()
+    if IS_WINDOWS and hasattr(window, "_get_window_scaling") and hasattr(parent, "_get_window_scaling"):
+        _watch_initial_scale(window, parent, saved)
+
+    owner = window_rect(parent)
+    rect = window_rect(window)
+    area = work_area(parent)
+    if owner and rect:
+        size = rect[2] - rect[0], rect[3] - rect[1]
+        target = dialog_bounds(owner, size, area, saved)
+        if target == rect:
+            return
+        if size == (target[2] - target[0], target[3] - target[1]):
+            if move_window(window, *target[:2]):
+                return
+        elif set_window_rect(window, target):
+            return
+    else:
+        x, y = parent.winfo_rootx(), parent.winfo_rooty()
+        owner = x, y, x + parent.winfo_width(), y + parent.winfo_height()
+        size = window.winfo_width(), window.winfo_height()
+        if saved and not IS_WINDOWS:
+            # Retain an editor position if it is still inside the virtual desktop.
+            area = (parent.winfo_vrootx(), parent.winfo_vrooty(),
+                    parent.winfo_vrootwidth(), parent.winfo_vrootheight())
+        target = dialog_bounds(owner, size, area, saved)
+    # A literal plus before a negative coordinate means an absolute position
+    # in Tk. A bare minus would instead anchor to the opposite screen edge.
+    window.wm_geometry("+%d+%d" % target[:2])
+
+
+def _watch_initial_scale(window, parent, saved):
+    # CTk may resize a newly moved popup asynchronously for a different DPI.
+    # Only correct the initial resize. Later drags must stay under user control.
+    initial = window._get_window_scaling()
+    intended = parent._get_window_scaling()
+    if initial == intended:
+        return
+
+    pending = True
+
+    def scaled(event):
+        nonlocal pending
+        if not pending or event.widget is not window or window._get_window_scaling() == initial:
+            return
+        pending = False
+        if window._get_window_scaling() == intended and work_area(window) == work_area(parent):
+            window.after_idle(place_dialog, window, saved)
+
+    # On older Tkinter versions, unbind can also remove CTk's resize handlers.
+    window.bind("<Configure>", scaled, add="+")

@@ -220,6 +220,28 @@ class ModernGUITests(unittest.TestCase):
         self.assertEqual(len(gallery.visible),4)
         gallery.close()
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows custom title bar')
+    def test_dialog_header_moves_from_text_and_background(self):
+        from ui.modern import winchrome
+        from ui.modern.modal import Dialog
+        dialog = Dialog(self.app, 'Drag test')
+        self.addCleanup(dialog.close)
+        self.pump(.2)
+        self.assertIs(dialog.grab_current(), dialog)
+        rect = winchrome.window_rect(dialog)
+        self.assertEqual(rect, winchrome.dialog_bounds(
+            winchrome.window_rect(self.app), (rect[2] - rect[0], rect[3] - rect[1]),
+            winchrome.work_area(self.app)))
+        title = dialog._head.grid_slaves(row=0, column=0)[0]
+        for surface in (dialog._head._canvas, title._label):
+            before = winchrome.window_rect(dialog)
+            surface.event_generate('<ButtonPress-1>', x=8, y=8)
+            surface.event_generate('<B1-Motion>', x=42, y=27)
+            surface.event_generate('<ButtonRelease-1>', x=42, y=27)
+            self.pump()
+            self.assertEqual(winchrome.window_rect(dialog),
+                             tuple(v + d for v, d in zip(before, (34, 19, 34, 19))))
+
     def test_preset_preview_switching_and_sample(self):
         from ui.modern.workflow import Presets
         dialog = Presets(self.app)

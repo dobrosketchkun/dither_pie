@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, colorchooser
 import customtkinter as ctk
 from PIL import Image, ImageTk
+from .modern import winchrome
 from typing import List, Tuple, Callable
 
 __all__ = ['PalettePreview', 'ColorPickerGrid', 'HSVColorPickerDialog', 'CustomPaletteCreator', 'PaletteImagePreviewDialog']
@@ -118,6 +119,7 @@ class HSVColorPickerDialog(ctk.CTkToplevel):
         self.resizable(False, False)
 
         self.transient(parent)
+        self.after(0, lambda: winchrome.place_dialog(self))
         self.grab_set()
         self.lift()
         self.focus_force()
@@ -345,6 +347,7 @@ class CustomPaletteCreator(ctk.CTkToplevel):
         self.resizable(False, False)
 
         self.transient(parent)
+        self.after(0, lambda: winchrome.place_dialog(self))
         self.grab_set()
         self.lift()
         self.focus_force()
@@ -436,6 +439,7 @@ class PaletteImagePreviewDialog(ctk.CTkToplevel):
         self.choose_another = False
 
         self.transient(parent)
+        self.after(0, lambda: winchrome.place_dialog(self))
         self.grab_set()
         self.lift()
         self.focus_force()

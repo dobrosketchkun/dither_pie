@@ -112,8 +112,9 @@ The older `requirements-neural.txt` command still works.
 ### Optional MCP server
 
 Install `requirements-mcp.txt` alongside the desktop dependencies. Connect an
-MCP client over stdio to compare recipes, inspect previews and export selected
-media. See the [setup guide and tool examples](docs/MCP.md).
+MCP client over stdio to compare automatic and manual Pixel Snapper grids,
+inspect tiled previews, edit pixels, sample shared palettes and export images,
+video clips or frame sequences. See the [setup guide and tool examples](docs/MCP.md).
 
 ### Neural models
 

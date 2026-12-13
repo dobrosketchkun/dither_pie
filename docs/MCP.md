@@ -17,8 +17,7 @@ python -m pip install -r requirements.txt -r requirements-mcp.txt
 
 You can substitute `requirements-core.txt` for `requirements.txt` if you do
 not use neural pixelization. Video requires FFmpeg and ffprobe on the client's
-PATH. Neural processing uses already installed weights. The server never
-starts a model download. This integration runs from source.
+PATH. Neural processing uses already installed weights. Downloads require explicit opt-in. This integration runs from source.
 
 Create your input folder and add some images. Configure a stdio server in
 your client. Use absolute paths for the Python executable, repository working
@@ -56,70 +55,175 @@ messages. To check the installation without connecting a client, run
 
 By default the server reads saved presets from `config.json` and palettes
 from `palette.json` in the working directory. Use `--settings-dir` to select
-another desktop settings folder. Neither file is modified.
+another desktop settings folder. Both are read-only by default. Optional launch flags
+grant additional capabilities.
 
-## Try it
+- `--allow-library-writes` permits adding new names to desktop `palette.json`.
+  Close the desktop app before editing its library and reopen it afterward.
+- `--allow-model-downloads` enables the model installer. Check the download
+  size with diagnostics and ask the user before requesting installation.
 
-> Show me the available images. Compare PC-98, Game Boy DMG and Retro anime
-> on the first one. Wait for me to pick a look before exporting anything.
+## Start with a comparison
 
-> Extract 12 colors from forest.png, use that exact palette for every texture
-> with Bayer dithering at a 128-pixel short edge, and save lossless WebPs.
-> Report any failed files.
+> Detect the pixel grid in cactus.png. Compare that estimate with 2, 4 and 6
+> pixel cells. Keep the original colors. Show me the results before exporting.
 
-## Tools
+> Inspect three frames of walk.gif. Try a manual 3.5 pixel grid and a
+> 16-color Octree palette. Compare it with Median Cut using the same grid.
+> Export the selected look as a PNG sequence with the original frame delays.
 
-| Tool | Behavior |
-| --- | --- |
-| `list_inputs` | Lists supported stills and videos in the input folder, top level only. |
-| `list_algorithms` | Lists modes and their parameter schemas. |
-| `list_presets` | Returns built-in, desktop and previously exported recipes. |
-| `list_palettes` | Returns named hex swatches from the bundled and desktop libraries. |
-| `extract_palette` | Returns reusable `colors` from a still using Median Cut or K-means. |
-| `process_image` | Returns a PNG preview up to 1280 pixels. Supply `output` to also write a full-size PNG, lossless WebP or TIFF. |
-| `compare_variations` | Renders two to six settings on one still and returns a numbered sheet. |
-| `save_preset` | Writes a new `name.recipe.json` in the output folder. Use `export:name` immediately or import the file in desktop Processing presets. |
-| `process_batch` | Takes 1–1000 explicit still filenames, a common recipe, optional suffix and format. Defaults to `_dithered.png`. |
-| `process_video` | Writes MP4 or MKV. Optional `start` and `end` are seconds. Generated palettes use the source's first frame. |
-| `get_job_status` | Returns fractional progress, state, completed filenames and errors for a job ID. |
-| `cancel_job` | Requests a stop between images or at the next video progress update. Finished files remain. |
+### Using Pixel Snapper
 
-Use plain filenames. Directory components, missing inputs, duplicate batch
-destinations and existing outputs are rejected. The server accepts one
-background batch or video at a time. Poll its `job_id` until the state is
-`completed`, `failed` or `cancelled`. The last 50 jobs are held in memory.
-Keep the client connected until processing finishes.
+Call `analyze_snapper` with a `source` filename. Omit `snapper` for automatic
+detection. The result includes a preview, measured cell size, logical
+dimensions, ordered hex swatches, color notes and warnings. Request
+`include_grid: true` for the column and row boundaries. For a video or GIF
+select a zero-based `frame`. The grid and palette apply to the entire clip.
+If the grid is ambiguous, try a manual size.
 
-### Example tool arguments
-
-For `compare_variations`, send an array of settings in display order.
+Use `compare_variations` to test 2–6 settings on one image or video frame.
 
 ```json
 {
-  "source": "forest.png",
+  "source": "cactus.png",
   "variations": [
-    {"preset": "PC-98"},
-    {"preset": "PC-98", "algorithm": "error_diffusion"},
-    {"edge": 128, "algorithm": "bayer", "parameters": {"size": "2x2"}, "palette": "PICO-8"}
+    {"snapper": {"pixel_size": 2}},
+    {"snapper": {"pixel_size": 4}},
+    {"snapper": {"pixel_size": 6}},
+    {"snapper": {"pixel_size": 4, "num_colors": 8, "quantizer": "octree"}}
   ]
 }
 ```
 
-For `process_batch`, reuse the selected settings.
+Each variation is also a valid `settings` object for `process_image`,
+`process_batch`, `preview_video` or `process_video`. Snapper accepts the
+following options.
+
+| Option | Meaning |
+| --- | --- |
+| `pixel_size` | Manual cell spacing in source pixels, including fractions from 1 up to the shorter edge. Omit for automatic. |
+| `num_colors` | 1–256. Omit for automatic color handling, including preservation of clean artwork. |
+| `quantizer` | `median_cut`, `kmeans` or `octree`. |
+| `colors` | Optional ordered hex swatches to apply on the detected grid. |
+| `palette_mode` | `replace` recolors the original clusters in order and requires the same swatch count. `custom` (default) remaps to a new palette of any supported size. |
+
+Use `{"snapper": {}}` or `{"pixelization": "snapper"}` for automatic snapping.
+Snapper alone skips the subsequent dithering stage. Set `dither` explicitly
+when combining stages. Nested `snapper.colors` changes grid sampling colors.
+Top-level `colors` supplies the final dithering palette.
+
+```json
+{
+  "source": "sprite.png",
+  "settings": {
+    "snapper": {"pixel_size": 3.5, "quantizer": "kmeans", "num_colors": 32},
+    "dither": true, "algorithm": "bayer", "parameters": {"size": "2x2"},
+    "palette": "PICO-8", "scale": 4
+  },
+  "output": "sprite-retro.png"
+}
+```
+
+## Processing controls
+
+Ordinary settings start with Bayer and 16 generated colors. Select a `preset`
+and override only the fields you want to change. Use `list_algorithms` to
+discover parameters. For temporal dithering, use
+`{"algorithm":"temporal","parameters":{"strength":0.5}}`.
+
+- `dither: false` bypasses all palette reduction after pixelization.
+  Algorithm `none` still maps pixels to their nearest palette color.
+- `pixelization` accepts `none`, `regular`, `neural` or `snapper`. Set `edge` for
+  the shorter edge of regular or neural processing. Neural requires opaque input.
+- Choose a named `palette`, a fixed list of hex `colors`, or a generated
+  `num_colors` with `generator` set to `median_cut`, `kmeans` or `uniform`.
+  Set `gamma` for gamma correction. Generated colors adapt to each image.
+- Use an integer `scale` from 1–64 or an exact still-image `size` of
+  `[width, height]`. Exact sizes use nearest-neighbor scaling and may change
+  aspect ratio. Processing limits are 40 million pixels and 32,768 pixels per
+  side. The larger neural input is also checked.
+
+## Inspect, edit and reuse images
+
+Use plain filenames within the input directory. Use `output:example.png` for
+a previous export, or pass a returned `history:…` identifier to reuse a
+session result. Directory paths, duplicate batch targets and existing output
+names are rejected.
+
+| Tool | Behavior |
+| --- | --- |
+| `list_inputs` | List top-level input media, palette candidates and output files. |
+| `inspect_media` | Get dimensions, frame count, timing and available transparency data. |
+| `preview_image` | View the original or processed result. Supply `region` as [x, y, width, height], integer `zoom` from 1–64, `tiles` of 1, 2, 3 or 5, `outline` or `before_after`. |
+| `process_image` | Get a preview and history ID. Supply `output` for full-resolution PNG, lossless WebP, TIFF, BMP or JPEG. Alpha-incompatible saves are rejected. |
+| `edit_pixels` | Apply ordered edits and return a new history ID. Use `paint` for one pixel, `fill` for a connected area, `replace` for matching RGB throughout, and `offset` for grid alignment with transparent padding. |
+| `list_history` | Review up to 24 session results with a 192 MiB cache budget. Pass an ID to `process_image` without settings to restore its exact pixels. |
+| `compare_results` | Compare 2–6 originals, exports or history IDs. Both comparison tools accept `tiles`, `region` and an optional sheet output filename. |
+| `list_presets`, `save_preset` | Desktop-compatible recipes use `name.recipe.json` and `export:name`. Snapper, exact size and disabled dithering use `name.mcp.json` and `mcp:name` for lossless MCP reuse. |
+
+Preview responses fit within 1280 pixels per side. Crop small regions to
+inspect individual pixels. Tiling and zoom never modify the underlying image.
+A sample `edit_pixels` call follows.
+
+```json
+{
+  "source": "output:sprite-retro.png",
+  "edits": [
+    {"operation":"offset","x":1,"y":0},
+    {"operation":"replace","match":"#ffffff","color":"#ffeedd","tolerance":4},
+    {"operation":"fill","x":3,"y":5,"color":"#223344"},
+    {"operation":"paint","x":1,"y":1,"color":"#ff0000"}
+  ]
+}
+```
+
+## Palettes
+
+- `list_palettes` returns bundled and desktop swatches. `extract_palette`
+  generates colors from one still.
+- `shared_palette` combines up to 256 sources. It samples up to 12 evenly
+  spaced frames per video, with 512 total samples. For regeneration, pass
+  `pinned` colors to keep them first. Use the returned `colors` in batch or
+  video settings to lock the same palette throughout.
+- `palette_usage` estimates visible pixel percentages by nearest RGB color.
+  `merge_palette` merges near matches by OKLab distance and accepts `pinned`.
+- `import_palette` and `export_palette` support HEX, GPL, ACT and PNG strips.
+  `save_palette` adds a new desktop palette when library writes are enabled.
+
+## Batches, video and diagnostics
+
+`process_batch` accepts 1–1000 explicit filenames, a common recipe and
+optional suffix and format. Defaults to `_dithered.png`.
 
 ```json
 {
   "sources": ["forest.png", "stone.png"],
-  "settings": {"preset": "PC-98", "edge": 128, "colors": ["#14213d", "#fca311", "#ffffff"]},
+  "settings": {"edge": 128, "colors": ["#14213d", "#fca311", "#ffffff"]},
   "suffix": "_retro",
   "format": "webp"
 }
 ```
 
-Settings start with the chosen preset, or Bayer with 16 generated colors and
-no pixelization. Override `algorithm`, `parameters`, `gamma`, `pixelization`
-(`none`, `regular`, `neural`), `edge` or integer export `scale`. Choose one of
-`palette` (named), `colors` (fixed hex list), or `num_colors` (generated per
-image). Setting `edge` enables pixelization. Output is limited to 40 million
-pixels and 32,768 pixels per side. Neural inference also checks the larger
-model input against the pixel budget.
+`preview_video` samples 1–12 frames. Pass `indices` to select zero-based
+frames or `count` for evenly spaced samples. Omit settings for original frames.
+Supply `output` to export one full frame or a contact sheet.
+
+`process_video` accepts optional `start` and `end` in seconds. MP4 and MKV
+accept `codec` and `quality` (0–51). Use `diagnostics` with
+`probe_encoders: true` to test available encoders. The default is libx264
+at quality 18. A generated dithering palette uses the first frame. For
+clip-wide color sampling use `shared_palette` first. Silent alternatives are
+animated WebP, APNG, GIF from GIF input, or a new `.frames` directory of
+numbered PNGs and `durations_ms.json`. Animated WebP and APNG buffer up to
+256 MiB of raw frames.
+
+`diagnostics` reports dependencies, GPU availability and missing or invalid
+neural weights. `download_models` requires the startup flag, explicit user
+consent and `confirm: true`. Downloads use the same pinned files and SHA-256
+verification as the desktop installer.
+
+One background batch, export or download can run at a time. Poll
+`get_job_status` with the returned `job_id` for progress, completed files
+and errors. `cancel_job` requests a stop at the next progress checkpoint.
+Completed files remain. Keep the client connected until the job reaches
+`completed`, `failed` or `cancelled`. The last 50 jobs are held in memory.

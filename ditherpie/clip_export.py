@@ -1,6 +1,7 @@
 """Time-based clip settings and lossless animation/sequence export."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 import json
 import math
 import os
@@ -87,6 +88,19 @@ def available_encoders():
     return available
 
 
+@lru_cache(maxsize=1)
+def _passthrough_args():
+    from ditherpie.video_processor import _process_options
+
+    help_text = subprocess.check_output(
+        ['ffmpeg', '-hide_banner', '-h', 'full'], stderr=subprocess.STDOUT,
+        timeout=30, **_process_options()
+    )
+    if b'-fps_mode' in help_text:
+        return ('-fps_mode', 'passthrough')
+    return ('-vsync', '0')
+
+
 def frames(source, info):
     from ditherpie.video_processor import _read_frame, _stop_process, _process_options
 
@@ -106,7 +120,7 @@ def frames(source, info):
             '-select_streams',
             'v:0',
             '-show_entries',
-            'frame=best_effort_timestamp_time,duration_time',
+            'frame=best_effort_timestamp_time,duration_time,pkt_duration_time',
             '-of',
             'json',
             str(source),
@@ -130,8 +144,7 @@ def frames(source, info):
             str(source),
             '-map',
             '0:v:0',
-            '-vsync',
-            '0',
+            *_passthrough_args(),
             '-pix_fmt',
             'rgba',
             '-f',
@@ -150,7 +163,7 @@ def frames(source, info):
             end = (
                 times[i + 1]
                 if i + 1 < len(times)
-                else t + float(timing[i].get('duration_time', 1 / info['fps']))
+                else t + float(timing[i].get('duration_time') or timing[i].get('pkt_duration_time') or 1 / info['fps'])
             )
             yield Image.frombytes('RGBA', size, raw), t - times[0], end - times[0]
         if decoder.stdout.read(1) or decoder.wait():

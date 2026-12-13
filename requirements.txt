@@ -1,11 +1,4 @@
-# Core image processing, CLI, and GUI dependencies.
-Pillow
-numpy
-scipy
-scikit-learn
-PyWavelets
-requests
-rich
-customtkinter
-tkinterdnd2>=0.7
-opencv-python
+# Standard desktop and CLI installation, including neural pixelization.
+-r requirements-core.txt
+torch>=2.6
+torchvision>=0.21

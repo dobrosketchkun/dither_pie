@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--neural', action='store_true')
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument('--lite', action='store_true', help='Omit the neural runtime')
+    runtime.add_argument('--neural', action='store_true', help=argparse.SUPPRESS)  # older build scripts
     options = parser.parse_args()
     if sys.platform != 'win32':
         parser.error('Run on Windows.')
@@ -63,7 +65,7 @@ def main():
         'notebook',
         'sphinx',
     ]
-    if not options.neural:
+    if options.lite:
         excluded.extend(['torch', 'torchvision', 'torchaudio'])
     # The preset browser also uses the reference image when no file is open.
     command.extend(['--add-data', str(ROOT / 'models/reference.png') + ':models'])

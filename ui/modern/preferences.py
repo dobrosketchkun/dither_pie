@@ -1,6 +1,7 @@
 """Preferences with the prototype's theme cards and color samples."""
 import customtkinter as ctk
 from . import theme as T
+from .model_setup import ensure_models
 from .modal import Dialog
 from .widgets import Btn, Card, Divider, Icon, Label, Segmented, SliderField, Toggle
 
@@ -113,6 +114,10 @@ class Preferences(Dialog):
             app.workers._sync_entry()
         SliderField(perf.body, "Worker processes", 1, 32, app.workers.get(), 1,
                     typed_bounds=(1, None), command=set_workers).grid(row=0, column=0, sticky="ew")
+        models = Card(b, "Neural models", "download")
+        models.grid(row=3, column=0, sticky="ew", pady=(12, 0))
+        Btn(models.body, "Verify, download or repair…",
+            command=lambda: ensure_models(self, manage=True)).grid(row=0, column=0, sticky="ew")
         self.add_actions(Btn(self.footer, "Done", variant="primary", command=self.close, width=110))
 
     def _bind_choice(self, widget, callback):

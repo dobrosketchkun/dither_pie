@@ -13,9 +13,10 @@ python -X utf8 dither_pie.py --help
 python dither_pie.py --example-config
 ```
 
-For a new environment, install `requirements.txt`. For neural pixelization,
-install `requirements-neural.txt` and obtain the model weights described in the
-README. These files list dependencies; they are not a version lock. FFmpeg and
+Install `requirements.txt` for the standard runtime, including PyTorch and
+torchvision. Use `requirements-core.txt` for a lightweight environment.
+Run `python dither_pie.py --download-models` for real neural inference.
+The requirements files list dependencies without locking versions. FFmpeg and
 ffprobe are external executables required for video processing. Numba is optional;
 the dithering library falls back to its Python implementations when unavailable.
 
@@ -107,5 +108,5 @@ case for each fix.
 
 Test on a real desktop for multi-monitor scaling and native window behavior.
 The automated video tests use a substitute for neural inference. Test real
-inference separately with PyTorch, torchvision and the two model files in the
-project root. See [the audit](audit.md) for measurements and remaining work.
+inference separately with PyTorch, torchvision and both verified model files.
+See [the audit](audit.md) for measurements and remaining work.

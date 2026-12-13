@@ -32,9 +32,12 @@
 - GIFs preserve variable delays. Animated PNG, WebP and numbered PNG
   outputs are silent. Sequences include millisecond timing metadata.
   MP4 uses a constant rate, copying compatible audio and subtitle streams.
-- Windows builds can omit the neural runtime. Existing model directories
-  are supported via DITHER_PIE_WEIGHTS. The two expected weight files are
-  checked before loading.
+- Standard installations include PyTorch and torchvision. The desktop asks
+  before downloading missing or damaged neural models from Hugging Face.
+  Downloads support cancellation, resume and SHA-256 verification. Use
+  Preferences → Neural models to manage them or run `python dither_pie.py
+  --download-models` before CLI jobs. Existing model directories still work
+  with `DITHER_PIE_WEIGHTS`. The Windows builder accepts `--lite` to omit PyTorch.
 
 ## Limits
 

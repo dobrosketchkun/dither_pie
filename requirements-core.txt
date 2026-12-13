@@ -1,0 +1,11 @@
+# Core image processing, CLI, and GUI dependencies.
+Pillow
+numpy
+scipy
+scikit-learn
+PyWavelets
+requests
+rich
+customtkinter
+tkinterdnd2>=0.7
+opencv-python

@@ -716,6 +716,7 @@ def show_help():
   python dither_pie.py <config.json> <file/folder>      Process file/folder with config settings
   python dither_pie.py --help                           Show this help
   python dither_pie.py --example-config                 Generate example config
+  python dither_pie.py --download-models                Download and verify neural weights
 
 [bold]Options:[/]
   --verbose, -v     Enable verbose output
@@ -806,6 +807,7 @@ def main():
     parser.add_argument('input_override', nargs='?', help='Optional: file/folder to process (overrides config input/output)')
     parser.add_argument('--help', '-h', action='store_true', help='Show help')
     parser.add_argument('--example-config', action='store_true', help='Generate example config')
+    parser.add_argument('--download-models', action='store_true', help='Install neural model weights')
     parser.add_argument('--verbose', '-v', action='store_true', help='Verbose output')
     parser.add_argument('--quiet', '-q', action='store_true', help='Quiet mode (errors only)')
     parser.add_argument('--log-file', type=str, help='Log to file')
@@ -819,6 +821,18 @@ def main():
         show_help()
         sys.exit(0)
     
+    if args.download_models:
+        if args.config or args.input_override or args.example_config:
+            parser.error('--download-models must be used separately from processing jobs.')
+        from models.download import install
+        try:
+            install()
+        except KeyboardInterrupt:
+            raise SystemExit(130)
+        except Exception as error:
+            raise SystemExit(f'Model setup failed: {error}') from error
+        return
+
     if args.example_config:
         # Don't show banner for example config - output should be clean JSON
         generate_example_config()

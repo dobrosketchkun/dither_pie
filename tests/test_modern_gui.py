@@ -242,6 +242,68 @@ class ModernGUITests(unittest.TestCase):
             self.assertEqual(winchrome.window_rect(dialog),
                              tuple(v + d for v, d in zip(before, (34, 19, 34, 19))))
 
+    def test_model_setup_requires_consent_and_continues(self):
+        from ui.modern.model_setup import ModelSetup
+        app = self.app
+        app._source_loaded(Image.new('RGB', (24, 24), 'red'), None)
+        self.finish()
+        missing = ({}, ['alias_net.pth'], self.root)
+        ready = ({'alias_net.pth': self.root/'alias_net.pth'}, [], self.root)
+        choices = []
+        until = time.monotonic() + 15
+
+        def consent():
+            dialog = next((w for w in app.winfo_children() if isinstance(w, ModelSetup)), None)
+            if dialog is not None and not dialog.jobs.busy and dialog.action.winfo_ismapped():
+                choices.append(dialog.action.cget('text'))
+                if choices == ['Download and continue']:
+                    dialog.action.invoke()
+                else:
+                    dialog.close()
+            elif time.monotonic() < until:
+                app.after(60, consent)
+            elif dialog is not None:
+                dialog.close()
+
+        with patch('ui.modern.model_setup.inspect_models', side_effect=[missing, ready]), \
+             patch('models.download.download') as transfer, \
+             patch('ui.modern.operations.NeuralPixelizer') as neural:
+            neural.return_value.pixelize.return_value = Image.new('RGB', (8, 8), 'blue')
+            app.after(60, consent)
+            app._on_pixelize_neural()
+            self.finish()
+            self.assertEqual(choices, ['Download and continue'])
+            transfer.assert_called_once()
+            self.assertEqual(transfer.call_args.args[:2], (missing[1], self.root))
+            neural.return_value.pixelize.assert_called_once()
+            self.assertEqual(app.pixelized_image.size, (8, 8))
+
+    def test_model_setup_cancel_retry_and_nested_grab(self):
+        from ui.modern.model_setup import ModelSetup, ensure_models
+        parent = Preferences(self.app)
+        self.addCleanup(parent.close)
+        self.pump(.25)
+        missing = ({}, ['alias_net.pth'], self.root)
+        with patch('ui.modern.model_setup.inspect_models', return_value=missing), \
+             patch('models.download.download', side_effect=OSError('offline')) as transfer:
+            def cancel():
+                dialog = next(w for w in parent.winfo_children() if isinstance(w, ModelSetup))
+                dialog.close()
+            parent.after(300, cancel)
+            self.assertFalse(ensure_models(parent))
+            self.assertIs(self.app.grab_current(), parent)
+            transfer.assert_not_called()
+            dialog = ModelSetup(parent)
+            self.pump(.25)
+            dialog.action.invoke()
+            self.pump(.25)
+            self.assertEqual(dialog.action.cget('text'), 'Retry')
+            dialog.action.invoke()
+            self.pump(.25)
+            self.assertEqual(dialog.action.cget('text'), 'Download and continue')
+            transfer.assert_called_once()
+            dialog.close()
+
     def test_preset_preview_switching_and_sample(self):
         from ui.modern.workflow import Presets
         dialog = Presets(self.app)

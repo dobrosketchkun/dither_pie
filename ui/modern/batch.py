@@ -6,6 +6,7 @@ from threading import Event
 from tkinter import filedialog
 import customtkinter as ctk
 from ui.preview_jobs import LatestPreviewJob
+from .model_setup import ensure_models
 from .modal import Dialog
 from .widgets import Btn, Label
 
@@ -77,6 +78,9 @@ class Batch(Dialog):
             jobs = plan(paths, folder, self.suffix.get())
         except Exception as error:
             self.log.put(str(error))
+            return
+        pix = recipe['pixelization']
+        if pix['enabled'] and pix['method'] == 'neural' and not ensure_models(self):
             return
         self.stop.clear()
         stop, log = self.stop, self.log

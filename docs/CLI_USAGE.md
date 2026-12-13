@@ -10,6 +10,9 @@ Run these commands from the repository root, where `dither_pie.py` lives.
 # Show help
 python dither_pie.py --help
 
+# Optional one-time setup before using a neural job
+python dither_pie.py --download-models
+
 # Generate example config
 python dither_pie.py --example-config > my_config.json
 

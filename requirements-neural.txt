@@ -1,4 +1,2 @@
-# Optional neural pixelization support; model weights are downloaded separately.
+# Compatibility alias for the standard installation.
 -r requirements.txt
-torch
-torchvision

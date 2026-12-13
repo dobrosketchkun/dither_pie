@@ -9,6 +9,7 @@ from ditherpie.pixelization import NeuralPixelizer, pixelize_regular
 from ui import clipboard
 from ditherpie.utils import alpha_save_filetypes, check_save_format, has_actual_transparency, save_image_atomic
 from ditherpie.video_processor import VideoProcessor
+from .model_setup import ensure_models
 from .processing import DitherRequest, GENERATED, read_image, read_video_frame
 
 
@@ -308,6 +309,8 @@ class Operations:
         if method == PixelizeMethod.NEURAL and self.source_has_alpha:
             self.set_status('Neural pixelization cannot preserve transparency', 'warn')
             return
+        if method == PixelizeMethod.NEURAL and not ensure_models(self):
+            return
         self._commit_numbers()
         size = int(self.max_size_entry.get())
         source = self.current_image
@@ -474,6 +477,8 @@ class Operations:
         plan = getattr(self, '_snapper_plan', None)
         if not self.video_path or (not self.last_palette and plan is None) or self._preview_dirty:
             self.set_status('Apply Snapper or generate a dithered preview before exporting video', 'warn')
+            return
+        if self._pixelize_spec and self._pixelize_spec[0] == 'neural' and not ensure_models(self):
             return
         animated_gif = str(self.video_path).lower().endswith('.gif')
         extension = '.gif' if animated_gif else '.mp4'

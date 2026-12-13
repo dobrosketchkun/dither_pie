@@ -1,4 +1,5 @@
 *.pth
+*.pth.part
 __pycache__/
 __temp__/
 *.jpg

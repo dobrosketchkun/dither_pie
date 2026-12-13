@@ -15,6 +15,7 @@ from ditherpie.utils import has_actual_transparency
 from ui.preview_jobs import LatestPreviewJob
 from . import theme as T
 from .gallery import title
+from .model_setup import ensure_models
 from .modal import Dialog
 from .widgets import Btn, Label
 
@@ -67,6 +68,9 @@ class Workflow:
         if spec and spec[0] == 'neural' and self.source_has_alpha:
             raise ValueError('Neural pixelization requires opaque input.')
 
+        if spec and spec[0] == 'neural' and not ensure_models(self):
+            return False
+
         def compute():
             if not spec:
                 return None
@@ -83,6 +87,7 @@ class Workflow:
             self._on_apply_dithering()
 
         self._begin_image_job(compute, ready, 'Applying preset…')
+        return True
 
 
 class Presets(Dialog):
@@ -349,5 +354,5 @@ class Presets(Dialog):
             self.status.configure(text='Recipe exported')
 
     def apply(self):
-        self.app.apply_recipe(self.options[self.selected])
-        self.close()
+        if self.app.apply_recipe(self.options[self.selected]):
+            self.close()

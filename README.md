@@ -101,22 +101,35 @@ https://github.com/user-attachments/assets/0557a0a1-9d8f-44cf-821c-738b1224cc36
 ### Required Packages
 ```bash
 pip install -r requirements.txt
-# Optional neural pixelization:
-pip install -r requirements-neural.txt
 ```
 
-### Neural Models (Optional)
-Download model files for neural pixelization from:
-[Neural Models - MEGA](https://mega.nz/folder/mdtnQT4K#ZkoSrVAIubonAzZuJ9QUlA)
+The standard install includes PyTorch and torchvision. For a smaller install
+without neural pixelization, use `pip install -r requirements-core.txt` instead.
+The older `requirements-neural.txt` command still works.
 
-Place in project root:
-- `160_net_G_A.pth`
-- `alias_net.pth`
+### Neural models
 
-The generator checkpoint contains the VGG feature weights. The reference image ships with Dither Pie.
-You can set `DITHER_PIE_WEIGHTS` to an existing model directory to avoid
-duplicate downloads. Run `python -m models.verify_models` to check both files.
-Neural loading verifies the SHA-256 hashes against the tested checkpoints.
+Open an opaque image or video and click **Neural pixelize**. Dither Pie
+checks for existing models locally. If either file is missing or invalid,
+choose **Download and continue**. The two files total 186 MB. Dither Pie
+downloads only the files it needs, checks their SHA-256 hashes, then
+continues the requested operation. Cancel leaves the image unchanged.
+Interrupted transfers can resume on the next attempt.
+
+Use **Preferences → Neural models** to check, download or repair the files
+ahead of time. For CLI automation, run `python dither_pie.py --download-models`
+once before processing. Normal CLI processing never downloads models.
+
+The default location is `models/weights/`, with a per-user data folder as
+a fallback for read-only installs. Existing files beside the launcher or
+in the working directory still work. Set `DITHER_PIE_WEIGHTS` to use a
+specific directory for both lookup and installation.
+
+For offline setup, copy `160_net_G_A.pth` and `alias_net.pth` from
+[Hugging Face](https://huggingface.co/ashleykleynhans/pixelization/tree/ff185de03d570da176c1ca96846ff76fe8d38efe)
+or the [MEGA mirror](https://mega.nz/folder/mdtnQT4K#ZkoSrVAIubonAzZuJ9QUlA).
+Run `python -m models.verify_models` to verify them. The generator checkpoint
+includes the VGG weights, and the reference image ships with Dither Pie.
 
 ### Optional CUDA palette queries
 
@@ -132,10 +145,9 @@ Install PyInstaller alongside the normal requirements, then run
 `python tools/build_windows.py`. The script builds into a new directory
 under `__temp__` and runs an offline GUI smoke test. Copy the entire
 **DitherPie** folder, including **_internal**, into a writable location and
-launch **DitherPie.exe**. The default build omits PyTorch. Install the
-neural requirements and add `--neural` when building to include the neural
-runtime. Model files remain external. Video processing requires FFmpeg
-and FFprobe on PATH. See [release notes](docs/release-notes.md).
+launch **DitherPie.exe**. The standard build includes the neural runtime.
+Pass `--lite` to omit PyTorch and torchvision. Model files remain external.
+Video processing requires FFmpeg and FFprobe on PATH. See [release notes](docs/release-notes.md).
 
 ---
 

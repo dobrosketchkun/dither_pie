@@ -36,12 +36,14 @@ def scroll(frame, pixels):
     canvas = frame._parent_canvas
     if canvas.yview() == (0.0, 1.0):
         return
-    step = int(float(canvas.cget('yscrollincrement'))) or 1
+    if str(canvas.cget('yscrollincrement')) != '1':
+        # CustomTkinter sets 8 or 30 pixel steps on macOS and Linux, which makes a touchpad jump.
+        canvas.configure(yscrollincrement=1)
     total = getattr(frame, '_scroll_rest', 0) + pixels
-    units = int(total / step)
-    frame._scroll_rest = total - units * step
-    if units:
-        canvas.yview_scroll(units, 'units')
+    whole = int(total)
+    frame._scroll_rest = total - whole
+    if whole:
+        canvas.yview_scroll(whole, 'units')
 
 
 def wheel(event):

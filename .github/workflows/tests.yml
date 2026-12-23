@@ -1,5 +1,11 @@
 name: Desktop and processing tests
-on: [push, pull_request, workflow_dispatch]
+on:
+  # Branches only. A release tag points at a commit its branch push already
+  # tested, and a second run competes with the release build for a macOS runner.
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}

@@ -9,6 +9,7 @@ import subprocess
 import unittest
 import gc
 import sys
+import tkinter as tk
 from unittest.mock import patch
 
 from PIL import Image
@@ -291,20 +292,26 @@ class ModernGUITests(unittest.TestCase):
             for _ in range(times):
                 card.event_generate('<MouseWheel>', delta=delta, x=3, y=3)
             self.pump(.2)
-        wheel(-120, 1)
-        self.assertEqual(top(), 20)
-        # A touchpad sends many steps that are each smaller than one pixel row.
-        wheel(-3, 40)
-        self.assertEqual(top(), 40)
-        wheel(3, 40)
-        wheel(120, 1)
-        self.assertEqual(top(), 0)
+        # macOS with Tk 8.6 reports lines instead, and has no middle button.
+        legacy_mac = sys.platform == 'darwin' and tk.TkVersion < 8.7
+        if not legacy_mac:
+            notch = 20 if sys.platform == 'win32' else 30
+            wheel(-120, 1)
+            self.assertEqual(top(), notch)
+            # A touchpad sends many steps that are each smaller than one pixel row.
+            wheel(-3, 40)
+            self.assertEqual(top(), 2 * notch)
+            wheel(3, 40)
+            wheel(120, 1)
+            self.assertEqual(top(), 0)
         # Tk 9 reports two-finger scrolling with both axes packed into delta.
         scrolling.touchpad(SimpleNamespace(widget=card, delta=(-25) & 0xffff))
         self.assertEqual(top(), 25)
         scrolling.touchpad(SimpleNamespace(widget=card, delta=(7 << 16) | 25))
         self.assertEqual(top(), 0)
         self.assertIsNone(scrolling.frame_at(self.app.image_viewer))
+        if legacy_mac:
+            return
         pointer = self.app.winfo_pointery()
         card.event_generate('<ButtonPress-2>', x=3, y=3, rooty=pointer - 5)
         self.pump(.3)

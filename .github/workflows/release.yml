@@ -81,5 +81,13 @@ jobs:
             notes+=$'\n\nThe macOS build failed for this version and is not included.'
           fi
           notes+=$'\n\nNo Python needed. See [Download](https://github.com/'"$GH_REPO"'#download) for first-launch steps. Neural pixelization downloads PyTorch the first time you use it.'
-          gh release create "$GITHUB_REF_NAME" files/* --verify-tag \
-            --title "Dither Pie $GITHUB_REF_NAME" --notes "$notes" --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # A rerun, usually for a macOS job that was cancelled in the queue:
+            # add its archive and correct the first lines, keep the changelog.
+            rest=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body | sed '1,/^No Python needed/d')
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes "$notes"$'\n'"$rest"
+          else
+            gh release create "$GITHUB_REF_NAME" files/* --verify-tag \
+              --title "Dither Pie $GITHUB_REF_NAME" --notes "$notes" --generate-notes
+          fi

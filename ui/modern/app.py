@@ -16,7 +16,7 @@ from ui.app_icon import set_app_identity, set_app_icon
 from ui.windows_dpi import configure_dpi_lookup
 from ditherpie.dithering_lib import DitherMode, ImageDitherer
 from ui.preview_jobs import LatestPreviewJob
-from . import theme as T, winchrome
+from . import scrolling, theme as T, winchrome
 from .chrome import WindowChrome, RailButton, Logo
 from .operations import Operations
 from .batch import Batch
@@ -88,6 +88,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         configure_dpi_lookup()
         super().__init__()
         self.withdraw()
+        scrolling.install(self)
         set_app_icon(self)
         self.config = ConfigManager()
         ctk.set_appearance_mode(self.config.get('theme', 'appearance_mode'))

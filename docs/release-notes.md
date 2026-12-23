@@ -48,6 +48,9 @@
   GPU is found, or the smaller CPU version. Settings, palettes,
   weights and PyTorch are kept when you update. See the README's Download
   section. The PyInstaller build script is gone.
+- Lists scroll with a touchpad and by holding the wheel button and moving
+  the pointer. Before, a touchpad did nothing on Windows, and on macOS and
+  Linux downloads neither the touchpad nor the wheel scrolled a list.
 - A download shows a button in the top bar when a newer version has been
   published. It only opens the downloads page, and Preferences can turn
   the check off. A clone never checks.

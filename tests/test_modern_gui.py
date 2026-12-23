@@ -278,6 +278,46 @@ class ModernGUITests(unittest.TestCase):
             neural.return_value.pixelize.assert_called_once()
             self.assertEqual(app.pixelized_image.size, (8, 8))
 
+    def test_lists_scroll_by_touchpad_steps_and_by_holding_the_wheel_button(self):
+        from types import SimpleNamespace
+        from ui.modern import scrolling
+        self.app.select_panel(2)
+        self.pump(.5)
+        canvas = self.app.panels[2]._parent_canvas
+        card = list(self.app.palette_cards.values())[2]
+        top = lambda: round(canvas.canvasy(0))
+
+        def wheel(delta, times):
+            for _ in range(times):
+                card.event_generate('<MouseWheel>', delta=delta, x=3, y=3)
+            self.pump(.2)
+        wheel(-120, 1)
+        self.assertEqual(top(), 20)
+        # A touchpad sends many steps that are each smaller than one pixel row.
+        wheel(-3, 40)
+        self.assertEqual(top(), 40)
+        wheel(3, 40)
+        wheel(120, 1)
+        self.assertEqual(top(), 0)
+        # Tk 9 reports two-finger scrolling with both axes packed into delta.
+        scrolling.touchpad(SimpleNamespace(widget=card, delta=(-25) & 0xffff))
+        self.assertEqual(top(), 25)
+        scrolling.touchpad(SimpleNamespace(widget=card, delta=(7 << 16) | 25))
+        self.assertEqual(top(), 0)
+        self.assertIsNone(scrolling.frame_at(self.app.image_viewer))
+        pointer = self.app.winfo_pointery()
+        card.event_generate('<ButtonPress-2>', x=3, y=3, rooty=pointer - 5)
+        self.pump(.3)
+        self.assertEqual(top(), 0)
+        card.event_generate('<ButtonRelease-2>', x=3, y=3)
+        card.event_generate('<ButtonPress-2>', x=3, y=3, rooty=pointer - 80)
+        self.pump(.3)
+        self.assertGreater(top(), 40)
+        card.event_generate('<ButtonRelease-2>', x=3, y=3)
+        held = top()
+        self.pump(.2)
+        self.assertEqual(top(), held)
+
     def test_release_shows_a_newer_version_and_the_switch_turns_the_check_off(self):
         with patch('ui.modern.app.updates.current', return_value='v1.0.0'), \
              patch('ui.modern.app.updates.newer', return_value='v1.1.0') as newer, \

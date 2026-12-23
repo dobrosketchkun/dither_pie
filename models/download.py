@@ -17,18 +17,19 @@ def check_runtime():
         import torch  # noqa: F401
         import torchvision  # noqa: F401
     except Exception as error:
-        raise RuntimeError(
-            'PyTorch and torchvision could not load. Install requirements.txt or use a neural '
-            f'Windows build.\n{error}'
-        ) from error
+        from ditherpie.neural_runtime import hint
+
+        raise RuntimeError(f'PyTorch and torchvision could not load. {hint()}\n{error}') from error
 
 
-def _transfer(name, folder, progress, stop):
+def _transfer(name, folder, progress, stop, url=None, total=None, sha256=None):
     import requests
 
-    total = SIZES[name]
+    url = url or BASE + name
+    total = total or SIZES[name]
+    sha256 = sha256 or SHA256[name]
     target = folder / name
-    partial = target.with_suffix('.pth.part')
+    partial = folder / (name + '.part')
     offset = partial.stat().st_size if partial.is_file() and not partial.is_symlink() else 0
     if offset >= total:
         offset = 0
@@ -36,7 +37,7 @@ def _transfer(name, folder, progress, stop):
     if offset:
         headers['Range'] = f'bytes={offset}-'
     progress(name, offset, total)
-    with requests.get(BASE + name, stream=True, headers=headers, timeout=(8, 20)) as response:
+    with requests.get(url, stream=True, headers=headers, timeout=(8, 20)) as response:
         response.raise_for_status()
         if response.status_code == 200:
             offset = 0  # Server ignored Range. Start a clean transfer.
@@ -67,7 +68,7 @@ def _transfer(name, folder, progress, stop):
                 if received != total:
                     raise OSError(f'Incomplete download of {name}. Please retry.')
                 stream.close()
-                if digest(temp) != SHA256[name]:
+                if digest(temp) != sha256:
                     partial.unlink(missing_ok=True)
                     raise ValueError(
                         f'SHA-256 verification failed for {name}. Retry to download a fresh copy.'
@@ -91,6 +92,27 @@ def download(names, folder, progress, stop=None):
 
 
 def install():
+    from ditherpie import neural_runtime
+
+    last = None
+
+    def report(name, done, total):
+        nonlocal last
+        step = name, done * 10 // max(1, total)
+        if step != last:
+            print(f'{name}  {done / 1e6:.1f} / {total / 1e6:.1f} MB', flush=True)
+            last = step
+
+    if not neural_runtime.activate() and neural_runtime.installable():
+        gpu = neural_runtime.gpu_offered()
+        print(f"Installing PyTorch ({'NVIDIA GPU' if gpu else 'CPU'} version) to {neural_runtime.destination()}")
+        try:
+            neural_runtime.install(report, gpu=gpu)
+        except RuntimeError as error:
+            if not gpu:
+                raise
+            print(f'{error}\nInstalling the CPU version instead.')
+            neural_runtime.install(report)
     check_runtime()
     names = missing_models()
     if not names:
@@ -98,14 +120,5 @@ def install():
         return
     folder = destination()
     print(f'Downloading neural models to {folder}')
-    last = None
-
-    def report(name, done, total):
-        nonlocal last
-        step = name, done * 10 // total
-        if step != last:
-            print(f'{name}  {done / 1e6:.1f} / {total / 1e6:.1f} MB', flush=True)
-            last = step
-
     download(names, folder, report)
     print('Neural models verified and ready.')

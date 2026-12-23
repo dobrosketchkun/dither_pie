@@ -193,5 +193,55 @@ class EntryPointTests(unittest.TestCase):
         self.assertIn('--example-config', self.run_cli('--help').stdout)
 
 
+class NeuralMemoryTests(unittest.TestCase):
+    def test_cpu_run_larger_than_free_memory_is_refused_with_a_size_that_fits(self):
+        from ditherpie import pixelization
+
+        gib = 2 ** 30
+        pixelization.check_memory(1920, 1080, 128, 8 * gib)
+        pixelization.check_memory(1920, 1080, 640, None)
+        with self.assertRaisesRegex(MemoryError, r'at 640 needs about 28 GB.* 8.0 GB is free.*edge of (\d+) or less') as caught:
+            pixelization.check_memory(1920, 1080, 640, 8 * gib)
+        fits = int(str(caught.exception).split('edge of ')[1].split()[0])
+        pixelization.check_memory(1920, 1080, fits, 8 * gib)
+        with self.assertRaises(MemoryError):
+            pixelization.check_memory(1080, 1920, fits + 16, 8 * gib)
+        with self.assertRaisesRegex(MemoryError, 'Close other programs'):
+            pixelization.check_memory(1920, 1080, 640, gib // 1000)
+        available = pixelization.free_memory()
+        self.assertTrue(available is None or available > 0)
+
+    def test_each_device_uses_its_own_memory_check(self):
+        from PIL import Image
+        from ditherpie import pixelization
+
+        image = Image.new('RGB', (64, 36))
+        for device, expected in (('cpu', (1, 0)), ('cuda', (0, 1)), ('mps', (0, 0))):
+            pixelizer = object.__new__(pixelization.NeuralPixelizer)
+            pixelizer._device = device
+            pixelizer._model = Mock()
+            pixelizer._model.pixelize_image.return_value = image
+            fake = Mock(resized=lambda picture, size: picture)  # The real module imports PyTorch.
+            with patch.object(pixelization, 'check_memory') as cpu, \
+                    patch.object(pixelization, 'check_gpu_memory') as gpu, \
+                    patch.dict(sys.modules, {'models.pixelization': fake}):
+                pixelizer.pixelize(image, 8)
+            self.assertEqual((cpu.call_count, gpu.call_count), expected)
+
+    def test_gpu_check_counts_video_memory_and_suggests_a_size_that_stays_on_the_gpu(self):
+        from ditherpie import pixelization
+
+        gib = 2 ** 30
+        torch = Mock()
+        torch.cuda.mem_get_info.return_value = (4 * gib, 6 * gib)
+        with patch.dict(sys.modules, {'torch': torch}), patch.object(pixelization, 'free_memory', return_value=2 * gib):
+            pixelization.check_gpu_memory(1920, 1080, 192)
+            with self.assertRaisesRegex(MemoryError, r'on the GPU. 4.0 GB of video memory is free. Try a shorter edge of (\d+)') as caught:
+                pixelization.check_gpu_memory(1920, 1080, 640)
+            fits = int(str(caught.exception).split('edge of ')[1].split()[0])
+            self.assertLessEqual((fits * 4) ** 2 * 16 / 9 / 1e6 * pixelization.GPU_GIB_PER_MEGAPIXEL, 4)
+            self.assertGreater(fits, 150)
+
+
 if __name__ == '__main__':
     unittest.main()

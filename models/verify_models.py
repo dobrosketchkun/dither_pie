@@ -13,23 +13,26 @@ SHA256 = {
 SIZES = {'alias_net.pth': 35_139_479, '160_net_G_A.pth': 150_704_737}
 
 
-def locations():
-    override = os.environ.get('DITHER_PIE_WEIGHTS')
-    if override:
-        return [Path(override).expanduser().resolve()]
-    root = (
-        Path(sys.executable).parent
-        if getattr(sys, 'frozen', False)
-        else Path(__file__).resolve().parents[1]
-    )
+def user_data():
     if sys.platform == 'win32':
         base = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData/Local'))
     elif sys.platform == 'darwin':
         base = Path.home() / 'Library/Application Support'
     else:
         base = Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local/share'))
+    return base / 'DitherPie'
+
+
+def locations():
+    override = os.environ.get('DITHER_PIE_WEIGHTS')
+    if override:
+        return [Path(override).expanduser().resolve()]
+    root = Path(__file__).resolve().parents[1]
+    # Packaged releases set DITHER_PIE_HOME so an update of the program files keeps the weights.
+    home = os.environ.get('DITHER_PIE_HOME')
+    managed = Path(home).expanduser().resolve() / 'weights' if home else root / 'models/weights'
     # Managed downloads first, then existing installations and legacy CWD.
-    return list(dict.fromkeys([root / 'models/weights', base / 'DitherPie/weights', root, Path.cwd()]))
+    return list(dict.fromkeys([managed, user_data() / 'weights', root, Path.cwd()]))
 
 
 def destination():

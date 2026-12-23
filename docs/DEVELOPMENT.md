@@ -19,7 +19,7 @@ Both suites run even if the first fails. Reports are written under
 14-day diagnostic artifact on test failure with the combined log, FFmpeg
 versions, tracebacks and, when available, screenshots of failing GUI tests.
 Window capture runs only on GitHub-hosted runners. New pushes cancel older
-test runs for the same branch. Manual Windows packaging stays separate.
+test runs for the same branch. Release packaging has its own workflow.
 
 Install `requirements.txt` for the standard runtime, including PyTorch and
 torchvision. Use `requirements-core.txt` for a lightweight environment.
@@ -54,6 +54,7 @@ it does not validate model weights or GPU behavior.
 | `ditherpie/config_manager.py` | Persistent GUI preferences and recent files |
 | `ditherpie/dithering_lib.py` | Dithering strategies, palette reduction, gamma, and alpha handling |
 | `ditherpie/pixelization.py` | Shared regular/neural pixelization used by images and video |
+| `ditherpie/neural_runtime.py` | On-demand PyTorch for packaged releases; inactive in a checkout |
 | `ditherpie/pixel_snapper.py` | Still-image grid recovery, color reduction, and dominant-cell sampling |
 | `ui/pixel_snapper.py` | Snapper settings and preview lifecycle |
 | `ditherpie/video_processor.py` | Frame processing, multiprocessing, and FFmpeg orchestration |
@@ -83,6 +84,10 @@ Do not make processing validation depend on a running window or CLI logger.
 
 ## Reliability behavior
 
+- Neural pixelization checks free memory before each run, since the network
+  works at four times the shorter edge. The per-megapixel figures in
+  `ditherpie/pixelization.py` were measured on CPU and on an RTX 3060. On
+  Windows a GPU run may spill into system memory, so both count there.
 - Palettes remain in sRGB. Gamma processing uses floating-point linear values until
   final encoding, preserving the selected palette's exact RGB values and alpha.
 - Previews allow one active job and one replaceable pending request. Workers never
@@ -111,6 +116,45 @@ Do not make processing validation depend on a running window or CLI logger.
 
 Keep future behavior changes separate from structural moves and add a regression
 case for each fix.
+
+## Release builds
+
+A release is a private Python (python-build-standalone), a copy of the
+tracked source and a launcher. The source is not changed for packaging.
+Everything release-specific is switched on by `DITHER_PIE_HOME`, which only
+the launcher sets. It names the folder for settings, palettes, weights and
+PyTorch. Without it the code behaves as a plain checkout, and
+`tests/test_neural_runtime.py` checks that.
+
+```powershell
+python tools/build_release.py                # build and test for this platform
+python tools/build_release.py --neural-test  # also download PyTorch and the weights, run a neural job
+```
+
+The script builds under `__temp__/release-*/`, copies the result into a
+path with spaces and runs `tools/launch.py --offline-test` there. On
+Windows it compiles `tools/launcher/launcher.c` with the Visual Studio C++
+build tools. Pass `--no-launcher` to write a `.cmd` instead. Linux needs a
+display, for example `xvfb-run`.
+
+Pushing a tag such as `v1.2.0` runs `.github/workflows/release.yml`, which
+builds on Windows, Linux and macOS and publishes the files. Windows and
+Linux must pass. macOS is attached when it builds. Run the workflow manually
+for a dry run that only uploads artifacts.
+
+PyTorch is not bundled. `requirements-neural.lock.json` pins the wheels a
+release downloads on demand, by URL, size and SHA-256. It has a CPU build
+for each platform and a CUDA build for Windows and Linux, offered when
+`nvidia-smi` reports a GPU. To move to a newer PyTorch edit the versions at
+the top of `tools/lock_neural.py`, run it on Windows, run
+`python3 tools/lock_neural.py linux-x64-cuda` on Linux or WSL, and then
+`python tools/build_release.py --neural-test`. pip downloads every wheel to
+hash it, several GB for the GPU builds. The GPU build stays on CUDA 12
+because CUDA 13 needs a 580-series driver and drops older cards. The
+`--neural-test` run installs the GPU build when the machine has an NVIDIA
+GPU, and the CPU build otherwise. The bundled Python version
+and its hashes are constants at the top of `tools/build_release.py`. Keep
+its minor version equal to `python` in the lock file.
 
 ## Additional checks
 

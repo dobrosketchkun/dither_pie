@@ -1,0 +1,83 @@
+name: Release
+# Pushing a tag such as v1.2.0 builds one download per platform and publishes them.
+# A manual run only builds and tests; its files are workflow artifacts.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      neural_test:
+        description: Also install PyTorch and the weights, then run one neural job
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # A release needs Windows and Linux. macOS is attached when it builds.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+      - name: Build and test
+        shell: bash
+        env:
+          NEURAL_TEST: ${{ inputs.neural_test }}
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then args+=(--version "$GITHUB_REF_NAME"); fi
+          if [[ "$NEURAL_TEST" == true ]]; then args+=(--neural-test); fi
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            display=(xvfb-run -a -s "-screen 0 1920x1080x24")
+          fi
+          "${display[@]}" python -X utf8 tools/build_release.py "${args[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DitherPie-${{ runner.os }}
+          path: |
+            __temp__/release-*/DitherPie-*.zip
+            __temp__/release-*/DitherPie-*.tar.gz
+            __temp__/release-*/DitherPie-*.sha256
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish the release
+        run: |
+          set -eo pipefail
+          gh run download "$GITHUB_RUN_ID" --dir artifacts
+          mkdir files
+          find artifacts -type f -name 'DitherPie-*' -exec mv {} files/ \;
+          ls -l files
+          test -f files/DitherPie-Windows.zip
+          test -f files/DitherPie-Linux.tar.gz
+          notes="**Windows:** DitherPie-Windows.zip · **Linux:** DitherPie-Linux.tar.gz"
+          if [[ -f files/DitherPie-macOS.zip ]]; then
+            notes+=" · **macOS (Apple Silicon):** DitherPie-macOS.zip"
+          else
+            notes+=$'\n\nThe macOS build failed for this version and is not included.'
+          fi
+          notes+=$'\n\nNo Python needed. See [Download](https://github.com/'"$GH_REPO"'#download) for first-launch steps. Neural pixelization downloads PyTorch the first time you use it.'
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag \
+            --title "Dither Pie $GITHUB_REF_NAME" --notes "$notes" --generate-notes

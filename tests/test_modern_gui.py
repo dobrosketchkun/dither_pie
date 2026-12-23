@@ -278,6 +278,57 @@ class ModernGUITests(unittest.TestCase):
             neural.return_value.pixelize.assert_called_once()
             self.assertEqual(app.pixelized_image.size, (8, 8))
 
+    def test_model_setup_offers_pytorch_in_a_release_then_checks_models(self):
+        from ui.modern.model_setup import ModelSetup
+        parent = Preferences(self.app)
+        self.addCleanup(parent.close)
+        self.pump(.25)
+        ready = ({'alias_net.pth': self.root/'alias_net.pth'}, [], self.root)
+        with patch('ui.modern.model_setup.runtime_needed', return_value=(144_000_000, None, self.root)), \
+             patch('ui.modern.model_setup.inspect_models', return_value=ready), \
+             patch('ditherpie.neural_runtime.install') as install:
+            dialog = ModelSetup(parent, manage=True)
+            self.pump(.4)
+            self.assertEqual(dialog.heading.cget('text'), 'Download 144 MB of PyTorch?')
+            self.assertFalse(dialog.ready)
+            install.assert_not_called()
+            dialog.action.invoke()
+            self.pump(.4)
+            install.assert_called_once()
+            self.assertFalse(install.call_args.args[2])
+            self.assertEqual(dialog.heading.cget('text'), 'Both models verified')
+            self.assertTrue(dialog.ready)
+            dialog.close()
+
+    def test_model_setup_offers_gpu_build_first_when_nvidia_is_present(self):
+        from ui.modern.model_setup import ModelSetup
+        parent = Preferences(self.app)
+        self.addCleanup(parent.close)
+        self.pump(.25)
+        ready = ({'alias_net.pth': self.root/'alias_net.pth'}, [], self.root)
+        offers = [(144_000_000, 2_274_000_000, self.root), (None, 2_274_000_000, self.root)]
+        for offer, heading, other in zip(offers, ('Download PyTorch', 'Switch to PyTorch'),
+                                         ('CPU version · 144 MB', 'Keep CPU version')):
+            with patch('ui.modern.model_setup.runtime_needed', return_value=offer), \
+                 patch('ui.modern.model_setup.inspect_models', return_value=ready), \
+                 patch('ditherpie.neural_runtime.install') as install:
+                dialog = ModelSetup(parent, manage=True)
+                self.pump(.4)
+                self.assertIn(heading, dialog.heading.cget('text'))
+                self.assertEqual(dialog.action.cget('text'), 'GPU version · 2.3 GB')
+                self.assertEqual(dialog.other.cget('text'), other)
+                if offer[0]:
+                    dialog.action.invoke()
+                    self.pump(.4)
+                    self.assertTrue(install.call_args.args[2])
+                else:
+                    dialog.other.invoke()
+                    self.pump(.4)
+                    install.assert_not_called()
+                self.assertEqual(dialog.heading.cget('text'), 'Both models verified')
+                self.assertFalse(dialog.other.winfo_ismapped())
+                dialog.close()
+
     def test_model_setup_cancel_retry_and_nested_grab(self):
         from ui.modern.model_setup import ModelSetup, ensure_models
         parent = Preferences(self.app)

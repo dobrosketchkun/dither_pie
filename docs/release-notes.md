@@ -41,7 +41,17 @@
   Downloads support cancellation, resume and SHA-256 verification. Use
   Preferences → Neural models to manage them or run `python dither_pie.py
   --download-models` before CLI jobs. Existing model directories still work
-  with `DITHER_PIE_WEIGHTS`. The Windows builder accepts `--lite` to omit PyTorch.
+  with `DITHER_PIE_WEIGHTS`.
+- Ready-made downloads for Windows, Linux and Apple Silicon Macs contain
+  their own Python. They leave out PyTorch and offer to install it the
+  first time you use neural pixelization: the NVIDIA GPU version where a
+  GPU is found, or the smaller CPU version. Settings, palettes,
+  weights and PyTorch are kept when you update. See the README's Download
+  section. The PyInstaller build script is gone.
+
+- Neural pixelization declines a size that cannot fit in free memory or
+  video memory and suggests one that does. Before, such a run could swap
+  until the computer stalled.
 
 ## Limits
 
@@ -67,6 +77,5 @@ to measure pool cleanup from a cancellation callback through return and
 verify that an existing destination remains intact. Repeat timings with the machine
 idle before comparing revisions.
 
-The CI workflow runs the suite on Windows, macOS and Linux. A manual
-workflow run also builds the default Windows folder and uploads it as a
-workflow artifact.
+The CI workflow runs the suite on Windows, macOS and Linux. Pushing a
+version tag builds, tests and publishes the downloads for all three.

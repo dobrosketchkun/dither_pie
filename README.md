@@ -148,15 +148,52 @@ PyTorch. Small images, fractional colors, pool workers and environments
 without CUDA use SciPy. Leave the variable unset for CPU palette matching.
 Neural pixelization chooses its device independently.
 
-### Windows portable build
+### Download
 
-Install PyInstaller alongside the normal requirements, then run
-`python tools/build_windows.py`. The script builds into a new directory
-under `__temp__` and runs an offline GUI smoke test. Copy the entire
-**DitherPie** folder, including **_internal**, into a writable location and
-launch **DitherPie.exe**. The standard build includes the neural runtime.
-Pass `--lite` to omit PyTorch and torchvision. Model files remain external.
-Video processing requires FFmpeg and FFprobe on PATH. See [release notes](docs/release-notes.md).
+If you do not want to install Python, get a ready-made build from the
+[latest release](https://github.com/dobrosketchkun/dither_pie/releases/latest).
+Each one contains its own Python and this source code. Running from a
+clone, as described above, remains the main way to use Dither Pie.
+
+| System | File | Start | First launch |
+| --- | --- | --- | --- |
+| Windows 10 or 11, 64-bit | `DitherPie-Windows.zip` | Extract the folder, run **DitherPie.exe** | SmartScreen: **More info → Run anyway** |
+| Linux x64 | `DitherPie-Linux.tar.gz` | Extract, run `./DitherPie` | — |
+| macOS 14+, Apple Silicon | `DitherPie-macOS.zip` | Extract, move **DitherPie.app** to Applications, open it | **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine DitherPie.app` |
+
+The builds are not code-signed, hence the warnings. The macOS build has
+had less testing on real hardware than the other two.
+
+The downloads leave out PyTorch. The first time you use **Neural
+pixelize**, Dither Pie offers to download it along with the two model
+files. It verifies each file and keeps them in its own data folder.
+
+| PyTorch version | Offered when | Download |
+| --- | --- | --- |
+| NVIDIA GPU (CUDA 12.6) | Windows or Linux with a working NVIDIA driver | 2.6 GB on Windows, 3.7 GB on Linux |
+| CPU | always | about 140 MB on Windows and macOS, 235 MB on Linux |
+
+The GPU version is many times faster. It is installed only if PyTorch can
+actually use the GPU. Otherwise Dither Pie reports the problem and you can
+update the driver or choose the CPU version. If you started with the CPU
+version, **Preferences → Neural models** offers the switch.
+
+Neural pixelization needs a lot of memory: the network works at four times
+the shorter edge. Dither Pie declines a size that cannot fit in free memory
+or video memory and suggests one that does. This also applies when running
+from a clone.
+
+On Windows and Linux the data folder is the extracted folder itself:
+`config.json`, `palette.json`, `weights/` and `runtime/` sit beside the
+launcher. To update, extract a newer release over it. Only `python/` and
+`app/` are replaced. On macOS the data is in
+`~/Library/Application Support/DitherPie`, so updating means replacing the app.
+
+For the command line, use `DitherPie-cli.cmd`, `./ditherpie-cli` or
+`DitherPie.app/Contents/MacOS/ditherpie-cli` in place of
+`python dither_pie.py`. Run it from the data folder to use named palettes.
+Video processing needs FFmpeg and FFprobe on PATH. The MCP server runs
+from source only.
 
 ---
 
@@ -686,7 +723,7 @@ Dither Pie remembers the settings for each mode when you close the window.
 | [ui/](ui/) | Desktop interface, editors and preview scheduling |
 | [models/](models/) | Neural pixelization and model verification |
 | [examples/](examples/) | Sample CLI configurations and recipes |
-| [tools/](tools/) | Benchmarks, gallery generation and Windows packaging |
+| [tools/](tools/) | Benchmarks, gallery generation and release packaging |
 | [tests/](tests/) | Processing, CLI and desktop tests |
 
 ### Dependencies

@@ -334,6 +334,68 @@ class ModernGUITests(unittest.TestCase):
             self.pump(.2)
             newer.assert_called_once()
 
+    def test_update_dialog_downloads_then_restarts_into_the_new_version(self):
+        from ui.modern.update_dialog import UpdateDialog
+
+        def download(progress, stop):
+            progress('archive', 50, 100)
+
+        with patch('ui.modern.app.updates.can_install', return_value=True), \
+             patch('ui.modern.update_dialog.updates.current', return_value='v1.0.0'), \
+             patch('ui.modern.update_dialog.updates.download_size', return_value=104_000_000), \
+             patch('ui.modern.update_dialog.updates.download', side_effect=download) as fetch, \
+             patch('ui.modern.update_dialog.updates.restart') as restart, \
+             patch.object(self.app, '_on_closing') as closing:
+            self.app._update_tag = 'v1.1.0'
+            self.app.open_update()
+            self.pump(.4)
+            dialog = next(w for w in self.app.winfo_children() if isinstance(w, UpdateDialog))
+            self.assertEqual(dialog.heading.cget('text'), 'Update v1.0.0 to v1.1.0?')
+            self.assertIn('104 MB', dialog.detail.cget('text'))
+            self.assertTrue(dialog.page.winfo_ismapped())
+            self.assertEqual(dialog.action.cget('text'), 'Update here')
+            fetch.assert_not_called()
+            dialog.action.invoke()
+            self.pump(.5)
+            self.assertEqual(dialog.heading.cget('text'), 'v1.1.0 is ready')
+            self.app._video_busy = True
+            dialog.action.invoke()
+            restart.assert_not_called()
+            self.app._video_busy = False
+            dialog.action.invoke()
+            restart.assert_called_once()
+            closing.assert_called_once()
+            self.assertFalse(dialog.winfo_exists())
+
+    def test_update_dialog_offers_the_downloads_page_instead(self):
+        from ui.modern.update_dialog import UpdateDialog
+        with patch('ui.modern.update_dialog.updates.current', return_value='v1.0.0'), \
+             patch('ui.modern.update_dialog.updates.download_size', return_value=104_000_000), \
+             patch('ui.modern.update_dialog.updates.download') as fetch, \
+             patch('ui.modern.update_dialog.webbrowser.open') as browser:
+            dialog = UpdateDialog(self.app, 'v1.1.0')
+            self.pump(.3)
+            dialog.page.invoke()
+            browser.assert_called_once_with('https://github.com/dobrosketchkun/dither_pie/releases/latest')
+            fetch.assert_not_called()
+            self.assertFalse(dialog.winfo_exists())
+
+    def test_update_dialog_reports_a_failed_download_and_changes_nothing(self):
+        from ui.modern.update_dialog import UpdateDialog
+        with patch('ui.modern.update_dialog.updates.current', return_value='v1.0.0'), \
+             patch('ui.modern.update_dialog.updates.download_size', return_value=104_000_000), \
+             patch('ui.modern.update_dialog.updates.download', side_effect=OSError('offline')), \
+             patch('ui.modern.update_dialog.updates.restart') as restart:
+            dialog = UpdateDialog(self.app, 'v1.1.0')
+            self.pump(.3)
+            dialog.action.invoke()
+            self.pump(.5)
+            self.assertEqual(dialog.heading.cget('text'), 'The update did not download')
+            self.assertEqual(dialog.detail.cget('text'), 'offline')
+            self.assertEqual(dialog.action.cget('text'), 'Retry')
+            restart.assert_not_called()
+            dialog.close()
+
     def test_checkout_does_not_check_for_updates(self):
         with patch('ui.modern.app.updates.newer') as newer:
             self.app.check_for_update()

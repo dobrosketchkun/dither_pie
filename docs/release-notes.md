@@ -52,8 +52,10 @@
   the pointer. Before, a touchpad did nothing on Windows, and on macOS and
   Linux downloads neither the touchpad nor the wheel scrolled a list.
 - A download shows a button in the top bar when a newer version has been
-  published. It only opens the downloads page, and Preferences can turn
-  the check off. A clone never checks.
+  published. It offers to update in place (download, check, restart into
+  the new version, keeping settings, palettes, models and PyTorch) or to
+  open the downloads page. Preferences can
+  turn the check off. A clone never checks.
 
 - Neural pixelization declines a size that cannot fit in free memory or
   video memory and suggests one that does. Before, such a run could swap

@@ -188,8 +188,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         right = ctk.CTkFrame(bar, fg_color='transparent')
         right.grid(row=0, column=2, padx=8)
         # Shown only after a packaged release finds a newer one. See check_for_update.
-        self.update_button = Btn(right, '', height=30,
-                                 command=lambda: webbrowser.open(updates.PAGE))
+        self.update_button = Btn(right, '', height=30, command=self.open_update)
         IconBtn(right, 'search', lambda: CommandPalette(self), tooltip='Commands (Ctrl+K)').pack(side='left')
         IconBtn(right, 'sun', self.toggle_theme, tooltip='Light / dark').pack(side='left')
         IconBtn(right, 'settings', self.open_settings, tooltip='Preferences').pack(side='left')
@@ -547,6 +546,13 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
                 return
         Preferences(self)
 
+    def open_update(self):
+        if updates.can_install():
+            from .update_dialog import UpdateDialog
+            UpdateDialog(self, self._update_tag)
+        else:
+            webbrowser.open(updates.PAGE)
+
     def check_for_update(self):
         """Ask once, in the background, whether a newer release exists."""
         if not updates.current() or not self.config.get('modern_gui', 'check_updates', default=True):
@@ -559,6 +565,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
             if thread.is_alive():
                 self.after(500, poll)
             elif found[0]:
+                self._update_tag = found[0]
                 self.update_button.configure(text=f'{found[0]} available')
                 self.update_button.pack(side='left', padx=(0, 8), before=self.update_button.master.winfo_children()[1])
         self.after(500, poll)

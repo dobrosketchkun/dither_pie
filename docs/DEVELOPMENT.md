@@ -55,7 +55,7 @@ it does not validate model weights or GPU behavior.
 | `ditherpie/dithering_lib.py` | Dithering strategies, palette reduction, gamma, and alpha handling |
 | `ditherpie/pixelization.py` | Shared regular/neural pixelization used by images and video |
 | `ditherpie/neural_runtime.py` | On-demand PyTorch for packaged releases; inactive in a checkout |
-| `ditherpie/updates.py` | New-version notice for packaged releases, from their `VERSION` file; inactive in a checkout |
+| `ditherpie/updates.py` | New-version notice and in-place update for packaged releases, from their `VERSION` file; inactive in a checkout |
 | `ditherpie/pixel_snapper.py` | Still-image grid recovery, color reduction, and dominant-cell sampling |
 | `ui/pixel_snapper.py` | Snapper settings and preview lifecycle |
 | `ditherpie/video_processor.py` | Frame processing, multiprocessing, and FFmpeg orchestration |

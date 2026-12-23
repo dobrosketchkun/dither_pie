@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
+import threading
 import traceback
 
 APP = Path(__file__).resolve().parents[1]
@@ -18,7 +19,6 @@ def prepare():
     for name in ('stdout', 'stderr'):  # Both are missing under pythonw.exe.
         if getattr(sys, name) is None:
             setattr(sys, name, open(os.devnull, 'w'))
-    sys.path.insert(0, str(APP))
     home = os.environ.get('DITHER_PIE_HOME')
     if home and not Path(home, 'palette.json').exists():
         # The user's palette file is created once and never replaced by an update.
@@ -73,6 +73,19 @@ def smoke():
 
 def main():
     testing = sys.argv[1:] == ['--offline-test']
+    sys.path.insert(0, str(APP))
+    from ditherpie import updates
+
+    if not sys.argv[1:] and updates.pending():
+        # Downloaded earlier and left for the next start.
+        updates.restart()
+        return
+    if not testing:
+        # Deleting the previous Python takes minutes of disk time. Next to
+        # start-up it kept the window from appearing for as long.
+        cleaner = threading.Timer(90, updates.clean)
+        cleaner.daemon = True
+        cleaner.start()
     try:
         prepare()
         if testing:

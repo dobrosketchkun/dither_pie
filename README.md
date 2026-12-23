@@ -190,9 +190,14 @@ launcher. To update, extract a newer release over it. Only `python/` and
 `~/Library/Application Support/DitherPie`, so updating means replacing the app.
 
 A download asks GitHub once at start whether a newer version exists and, if
-so, shows a button in the top bar that opens the downloads page. It never
-downloads or replaces anything itself. **Preferences → Behaviour → Check for
-new versions** turns it off. A clone does not check; update it with `git pull`.
+so, shows a button in the top bar. It offers two ways: update here, which
+downloads that version, checks it and restarts Dither Pie into it, or open
+the downloads page and update by hand. Settings, palettes, neural models and
+PyTorch are kept either way. Nothing is downloaded until you choose. On macOS
+updating here needs the app moved out of Downloads first, for example to
+Applications; otherwise the button opens the downloads page. **Preferences → Behaviour →
+Check for new versions** turns the check off. A clone does not check; update
+it with `git pull`.
 
 For the command line, use `DitherPie-cli.cmd`, `./ditherpie-cli` or
 `DitherPie.app/Contents/MacOS/ditherpie-cli` in place of

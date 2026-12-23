@@ -48,6 +48,9 @@
   GPU is found, or the smaller CPU version. Settings, palettes,
   weights and PyTorch are kept when you update. See the README's Download
   section. The PyInstaller build script is gone.
+- A download shows a button in the top bar when a newer version has been
+  published. It only opens the downloads page, and Preferences can turn
+  the check off. A clone never checks.
 
 - Neural pixelization declines a size that cannot fit in free memory or
   video memory and suggests one that does. Before, such a run could swap

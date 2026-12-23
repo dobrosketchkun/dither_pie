@@ -1,5 +1,6 @@
 """Preferences with the prototype's theme cards and color samples."""
 import customtkinter as ctk
+from ditherpie import updates
 from . import theme as T
 from .model_setup import ensure_models
 from .modal import Dialog
@@ -107,6 +108,14 @@ class Preferences(Dialog):
             app.image_viewer.redraw()
         grid.switch.configure(command=set_grid)
         grid.grid(row=4, column=0, sticky="ew")
+        if updates.current():
+            Divider(beh.body).grid(row=5, column=0, sticky="ew", pady=12)
+            news = Toggle(beh.body, "Check for new versions",
+                          f"Asks GitHub once at start. This is {updates.current()}.",
+                          app.config.get("modern_gui", "check_updates", default=True))
+            news.switch.configure(command=lambda: app.config.set(
+                "modern_gui", "check_updates", value=news.get()))
+            news.grid(row=6, column=0, sticky="ew")
         perf = Card(b, "Processing", "timer")
         perf.grid(row=2, column=0, sticky="ew", pady=(12, 0))
         def set_workers(value):

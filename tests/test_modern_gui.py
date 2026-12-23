@@ -278,6 +278,29 @@ class ModernGUITests(unittest.TestCase):
             neural.return_value.pixelize.assert_called_once()
             self.assertEqual(app.pixelized_image.size, (8, 8))
 
+    def test_release_shows_a_newer_version_and_the_switch_turns_the_check_off(self):
+        with patch('ui.modern.app.updates.current', return_value='v1.0.0'), \
+             patch('ui.modern.app.updates.newer', return_value='v1.1.0') as newer, \
+             patch('ui.modern.app.webbrowser.open') as browser:
+            self.assertFalse(self.app.update_button.winfo_ismapped())
+            self.app.check_for_update()
+            self.pump(.8)
+            self.assertTrue(self.app.update_button.winfo_ismapped())
+            self.assertIn('v1.1.0 available', self.app.update_button.cget('text'))
+            self.app.update_button.invoke()
+            browser.assert_called_once_with('https://github.com/dobrosketchkun/dither_pie/releases/latest')
+            self.config.set('modern_gui', 'check_updates', value=False)
+            self.app.check_for_update()
+            self.pump(.2)
+            newer.assert_called_once()
+
+    def test_checkout_does_not_check_for_updates(self):
+        with patch('ui.modern.app.updates.newer') as newer:
+            self.app.check_for_update()
+            self.pump(.2)
+        newer.assert_not_called()
+        self.assertFalse(self.app.update_button.winfo_ismapped())
+
     def test_model_setup_offers_pytorch_in_a_release_then_checks_models(self):
         from ui.modern.model_setup import ModelSetup
         parent = Preferences(self.app)

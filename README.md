@@ -189,6 +189,11 @@ launcher. To update, extract a newer release over it. Only `python/` and
 `app/` are replaced. On macOS the data is in
 `~/Library/Application Support/DitherPie`, so updating means replacing the app.
 
+A download asks GitHub once at start whether a newer version exists and, if
+so, shows a button in the top bar that opens the downloads page. It never
+downloads or replaces anything itself. **Preferences → Behaviour → Check for
+new versions** turns it off. A clone does not check; update it with `git pull`.
+
 For the command line, use `DitherPie-cli.cmd`, `./ditherpie-cli` or
 `DitherPie.app/Contents/MacOS/ditherpie-cli` in place of
 `python dither_pie.py`. Run it from the data folder to use named palettes.

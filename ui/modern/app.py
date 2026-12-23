@@ -4,10 +4,12 @@ from queue import SimpleQueue
 import signal
 import threading
 import tkinter as tk
+import webbrowser
 from tkinter import messagebox, simpledialog
 
 import customtkinter as ctk
 
+from ditherpie import updates
 from ditherpie.config_manager import ConfigManager
 from ditherpie.utils import PaletteManager
 from ui.app_icon import set_app_identity, set_app_icon
@@ -184,6 +186,9 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
         self.file_label.grid(row=0, column=1)
         right = ctk.CTkFrame(bar, fg_color='transparent')
         right.grid(row=0, column=2, padx=8)
+        # Shown only after a packaged release finds a newer one. See check_for_update.
+        self.update_button = Btn(right, '', height=30,
+                                 command=lambda: webbrowser.open(updates.PAGE))
         IconBtn(right, 'search', lambda: CommandPalette(self), tooltip='Commands (Ctrl+K)').pack(side='left')
         IconBtn(right, 'sun', self.toggle_theme, tooltip='Light / dark').pack(side='left')
         IconBtn(right, 'settings', self.open_settings, tooltip='Preferences').pack(side='left')
@@ -541,6 +546,22 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
                 return
         Preferences(self)
 
+    def check_for_update(self):
+        """Ask once, in the background, whether a newer release exists."""
+        if not updates.current() or not self.config.get('modern_gui', 'check_updates', default=True):
+            return
+        found = []
+        thread = threading.Thread(target=lambda: found.append(updates.newer()), daemon=True)
+        thread.start()
+
+        def poll():
+            if thread.is_alive():
+                self.after(500, poll)
+            elif found[0]:
+                self.update_button.configure(text=f'{found[0]} available')
+                self.update_button.pack(side='left', padx=(0, 8), before=self.update_button.master.winfo_children()[1])
+        self.after(500, poll)
+
     def toggle_theme(self):
         self.set_appearance('Light' if T.is_dark() else 'Dark')
 
@@ -643,6 +664,7 @@ class ModernApp(Workflow, PalettePanel, Operations, WindowChrome, winchrome.Stab
 
 def launch_gui():
     app = ModernApp()
+    app.check_for_update()
     previous = signal.signal(signal.SIGINT, lambda *_: setattr(app, '_shutdown_requested', True))
     try:
         app.mainloop()

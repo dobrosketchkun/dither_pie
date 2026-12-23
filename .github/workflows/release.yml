@@ -54,7 +54,9 @@ jobs:
           retention-days: 14
   publish:
     needs: build
-    if: github.ref_type == 'tag'
+    # always(): a cancelled or failed macOS job must not skip publishing.
+    # The step itself insists on the Windows and Linux archives.
+    if: always() && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
